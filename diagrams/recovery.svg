@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="455" viewBox="0 0 900 455" font-family="DejaVu Sans, Noto Sans CJK JP, sans-serif" role="img">
+<title>Checks shared by verification and recovery</title>
+<rect width="900" height="455" rx="20" fill="#f6f8fa"/>
+<rect x="22" y="22" width="392" height="86" rx="14" fill="#ddf3ec"/>
+<g transform="translate(38 47) scale(0.78)">
+<path d="M9 15V3H27V15 M5 15H31V41Q31 45 27 45H9Q5 45 5 41Z M15 8V10M21 8V10M14 36H22" stroke="#006958" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="82" y="60" font-size="22" font-weight="700" text-anchor="start" fill="#006958">Select a backup</text>
+<text x="82" y="88" font-size="18" font-weight="400" text-anchor="start" fill="#142f43">Use a completed generation</text>
+<path d="M218 108L218 136" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(218 136) rotate(90)" d="M-11 -6 1 0 -11 6Z" fill="#587181"/>
+<rect x="22" y="142" width="392" height="100" rx="14" fill="#ffffff"/>
+<g transform="translate(38 174) scale(0.78)">
+<path d="M42 22A20 20 0 1 1 2 22A20 20 0 1 1 42 22 M12 22L19 29 32 15" stroke="#142f43" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="82" y="187" font-size="22" font-weight="700" text-anchor="start" fill="#142f43">Test restore + compare</text>
+<text x="82" y="215" font-size="18" font-weight="400" text-anchor="start" fill="#142f43">Use the recorded fingerprint</text>
+<path d="M414 192L507 192" stroke="#ad3429" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(507 192) rotate(0)" d="M-11 -6 1 0 -11 6Z" fill="#ad3429"/>
+<rect x="516" y="142" width="362" height="100" rx="14" fill="#ffe6df"/>
+<g transform="translate(532 174) scale(0.78)">
+<path d="M42 22A20 20 0 1 1 2 22A20 20 0 1 1 42 22 M15 15L29 29M29 15L15 29" stroke="#ad3429" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="576" y="187" font-size="22" font-weight="700" text-anchor="start" fill="#ad3429">Failure or mismatch</text>
+<text x="576" y="215" font-size="18" font-weight="400" text-anchor="start" fill="#142f43">Stop before writing to a vault</text>
+<path d="M218 242V293H680" stroke="#006958" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="449" y="278" font-size="19" font-weight="600" text-anchor="middle" fill="#006958">Checks pass and fingerprint matches</text>
+<path d="M218 293L218 322" stroke="#006958" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(218 322) rotate(90)" d="M-11 -6 1 0 -11 6Z" fill="#006958"/>
+<path d="M680 293L680 322" stroke="#006958" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(680 322) rotate(90)" d="M-11 -6 1 0 -11 6Z" fill="#006958"/>
+<rect x="22" y="328" width="395" height="105" rx="14" fill="#ddf3ec"/>
+<text x="42" y="375.5" font-size="22" font-weight="700" text-anchor="start" fill="#006958">verify-backup.sh</text>
+<text x="42" y="403.5" font-size="18" font-weight="400" text-anchor="start" fill="#142f43">Check only. Finish here.</text>
+<rect x="477" y="328" width="401" height="105" rx="14" fill="#e0edff"/>
+<text x="497" y="375.5" font-size="22" font-weight="700" text-anchor="start" fill="#18539b">restore-key.sh</text>
+<text x="497" y="403.5" font-size="18" font-weight="400" text-anchor="start" fill="#142f43">Restore under a new name</text>
+</svg>

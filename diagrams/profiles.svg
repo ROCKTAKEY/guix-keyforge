@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="280" viewBox="0 0 900 280" font-family="DejaVu Sans, Noto Sans CJK JP, sans-serif" text-anchor="middle" font-size="20" fill="#142f43" role="img">
+<title>Two primary keys, one selective restore</title>
+<rect width="900" height="280" rx="20" fill="#f6f8fa"/>
+<rect x="20" y="20" width="260" height="240" rx="15" fill="#ffefd3"/>
+<rect x="320" y="20" width="260" height="240" rx="15" fill="#ddf3ec"/>
+<rect x="620" y="20" width="260" height="240" rx="15" fill="#e0edff"/>
+<g font-weight="700">
+<text x="150" y="57">One vault</text>
+<text x="450" y="57">Combined backup</text>
+<text x="750" y="57">Restore one key</text>
+</g>
+<g fill="white">
+<rect x="36" y="79" width="228" height="60" rx="9"/>
+<rect x="36" y="155" width="228" height="60" rx="9"/>
+<rect x="336" y="79" width="228" height="60" rx="9"/>
+<rect x="336" y="155" width="228" height="60" rx="9"/>
+<rect x="636" y="155" width="228" height="60" rx="9"/>
+</g>
+<path d="M264 109H333M264 185H333M564 185H633" stroke="#18539b" stroke-width="3"/>
+<path d="M320 102l14 7-14 7zM320 178l14 7-14 7zM620 178l14 7-14 7z" fill="#18539b"/>
+<text x="150" y="116">personal-2026</text>
+<text x="150" y="192">personal-2030</text>
+<text x="450" y="116">personal-2026</text>
+<text x="450" y="192">personal-2030</text>
+<text x="750" y="192">recovered-2030</text>
+<g font-size="17">
+<text x="150" y="244">Same UID, distinct keys</text>
+<text x="450" y="244">backup-key.sh --all</text>
+<text x="750" y="244">New profile name</text>
+<text x="750" y="105">Check the complete</text>
+<text x="750" y="129">primary fingerprint</text>
+</g>
+</svg>

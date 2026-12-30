@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340" font-family="DejaVu Sans, Noto Sans CJK JP, sans-serif" role="img">
+<title>一つの主鍵で用途の異なる三つの副鍵を管理</title>
+<rect width="900" height="340" rx="20" fill="#f6f8fa"/>
+<rect x="223" y="22" width="454" height="94" rx="14" fill="#ffefd3"/>
+<g transform="translate(245 47) scale(1)">
+<path d="M21 28A12 12 0 1 1 16 23L35 4H43V12H37V18H31Z M10 34L11 35" stroke="#92520a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="477" y="61" font-size="23" font-weight="700" text-anchor="middle" fill="#92520a">主鍵 [C]  副鍵の証明</text>
+<text x="477" y="91" font-size="19" font-weight="400" text-anchor="middle" fill="#92520a">Ed25519</text>
+<path d="M450 116V154M150 154H750" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M150 154L150 187" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(150 187) rotate(90)" d="M-11 -6 1 0 -11 6Z" fill="#587181"/>
+<rect x="20" y="193" width="260" height="127" rx="14" fill="#e0edff"/>
+<g transform="translate(133 208) scale(0.77)">
+<path d="M3 42L6 31 34 3 42 11 14 39Z M6 31L14 39 M26 41H43" stroke="#18539b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="150" y="272" font-size="23" font-weight="700" text-anchor="middle" fill="#18539b">[S] Git 署名</text>
+<text x="150" y="301" font-size="19" font-weight="400" text-anchor="middle" fill="#142f43">Ed25519</text>
+<path d="M450 154L450 187" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(450 187) rotate(90)" d="M-11 -6 1 0 -11 6Z" fill="#587181"/>
+<rect x="320" y="193" width="260" height="127" rx="14" fill="#e0edff"/>
+<g transform="translate(433 208) scale(0.77)">
+<path d="M21 28A12 12 0 1 1 16 23L35 4H43V12H37V18H31Z M10 34L11 35" stroke="#18539b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="450" y="272" font-size="23" font-weight="700" text-anchor="middle" fill="#18539b">[A] SSH 認証</text>
+<text x="450" y="301" font-size="19" font-weight="400" text-anchor="middle" fill="#142f43">Ed25519</text>
+<path d="M750 154L750 187" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(750 187) rotate(90)" d="M-11 -6 1 0 -11 6Z" fill="#587181"/>
+<rect x="620" y="193" width="260" height="127" rx="14" fill="#e0edff"/>
+<g transform="translate(733 208) scale(0.77)">
+<path d="M2 7H42V37H2Z M2 7L22 24 42 7" stroke="#18539b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="750" y="272" font-size="23" font-weight="700" text-anchor="middle" fill="#18539b">[E] 復号</text>
+<text x="750" y="301" font-size="19" font-weight="400" text-anchor="middle" fill="#142f43">cv25519</text>
+</svg>

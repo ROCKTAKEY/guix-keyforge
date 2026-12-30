@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="210" viewBox="0 0 900 210" font-family="DejaVu Sans, Noto Sans CJK JP, sans-serif" role="img">
+<title>通信を切断してから Live USB を起動</title>
+<rect width="900" height="210" rx="20" fill="#f6f8fa"/>
+<rect x="105" y="22" width="90" height="90" rx="45" fill="#e0edff"/>
+<g transform="translate(128 45) scale(1)">
+<path d="M1 5H43V33H1Z M22 33V41 M12 41H32 M9 14L14 19 9 24 M21 24H30" stroke="#18539b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="150" y="150" font-size="25" font-weight="700" text-anchor="middle" fill="#18539b">ISO をビルド</text>
+<text x="150" y="181" font-size="19" font-weight="400" text-anchor="middle" fill="#425c6c">必要に応じて通信</text>
+<path d="M212 67L388 67" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(388 67) rotate(0)" d="M-11 -6 1 0 -11 6Z" fill="#587181"/>
+<rect x="405" y="22" width="90" height="90" rx="45" fill="#ffe6df"/>
+<g transform="translate(428 45) scale(1)">
+<path d="M3 13Q22 -3 41 13 M10 21Q22 11 34 21 M17 29Q22 25 27 29 M22 37V38 M3 3L41 41" stroke="#ad3429" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="450" y="150" font-size="25" font-weight="700" text-anchor="middle" fill="#ad3429">ネットワークを切断</text>
+<text x="450" y="181" font-size="19" font-weight="400" text-anchor="middle" fill="#425c6c">有線・無線の両方</text>
+<path d="M512 67L688 67" stroke="#587181" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(688 67) rotate(0)" d="M-11 -6 1 0 -11 6Z" fill="#587181"/>
+<rect x="705" y="22" width="90" height="90" rx="45" fill="#ddf3ec"/>
+<g transform="translate(728 45) scale(1)">
+<path d="M9 15V3H27V15 M5 15H31V41Q31 45 27 45H9Q5 45 5 41Z M15 8V10M21 8V10M14 36H22" stroke="#006958" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="750" y="150" font-size="25" font-weight="700" text-anchor="middle" fill="#006958">USB から起動</text>
+<text x="750" y="181" font-size="19" font-weight="400" text-anchor="middle" fill="#425c6c">日時とキー配列を確認</text>
+</svg>
