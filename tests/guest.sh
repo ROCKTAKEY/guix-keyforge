@@ -110,10 +110,7 @@ $transfer
 ANSWERS
 else
     # Advance the restored guest too, before importing future-dated signatures.
-    future=$(date -d '+3 years 2 days' +%s)
-    export future
-    gpg() { command gpg --batch --faked-system-time "$future" --pinentry-mode loopback --passphrase '' "$@"; }
-    export -f gpg
+    date -u -s "+3 years 2 days" >/dev/null
     cryptsetup open "$backup" saved
     mount /dev/mapper/saved /mnt
     sets=(/mnt/all-*)
@@ -152,7 +149,6 @@ if [[ $phase == original ]]; then
     sign=$(inventory | gawk '$2=="s"{print $1}')
     enc=$(inventory | gawk '$2=="e"{print $1}')
     gpgconf --kill all
-    future=$(date -d '+3 years 2 days' +%s)
 else
     cryptsetup open "$vault" restored
     mkdir /run/restored
@@ -170,9 +166,7 @@ fi
 umount /mnt
 cryptsetup close daily
 if [[ $phase == original ]]; then
-    export future
-    gpg() { command gpg --batch --faked-system-time "$future" --pinentry-mode loopback --passphrase '' "$@"; }
-    export -f gpg
+    date -u -s "+3 years 2 days" >/dev/null
     update() {
         printf '%s\n' "$vault" "$vault" personal-2026 "$fp" "${@:2}" "$backup" "$backup" skip | bash "$1"
         udevadm settle
