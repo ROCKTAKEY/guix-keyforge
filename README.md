@@ -34,7 +34,9 @@ SSH authentication, and decryption to your everyday computer.
 | `backup` | Store separately from the vault | Keys and revocation certificates |
 | `transfer` | Carry files to your everyday PC | Selected exports |
 
-Prepare each data drive as a whole-disk LUKS volume with ext4 inside. The scripts do not initialize drives. They reject partitions and already unlocked volumes.
+[Write the boot USB](#write-iso) → Boot offline → [Initialize the data drives](#initialize)
+
+Write the ISO directly to the boot drive. The vault, backup and transfer drives each use a whole-disk LUKS2 volume with ext4 inside.
 
 <details>
 <summary>Text diagram for the console</summary>
@@ -61,10 +63,57 @@ Prepare each data drive as a whole-disk LUKS volume with ext4 inside. The script
 Run this at the repository root with Guix installed. The first build may need network access.
 
 ```sh
-guix time-machine -C channels.scm -- system image -t iso9660 system.scm
+iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
+ls -lh "$iso"
 ```
 
-Write the resulting ISO to the boot USB. Disconnect the vault and backup first to avoid overwriting them.
+<a id="write-iso"></a>
+
+### Write the ISO to a boot USB on Linux
+
+> **This destroys data on the destination.** Disconnect the vault, backup and transfer drives. Continue in the same Bash session used for the build.
+
+1. Run the following command before and after inserting the boot USB. Identify the new disk by size, model and serial number. Use an expendable USB drive larger than the ISO.
+
+```sh
+lsblk -o PATH,TYPE,TRAN,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS
+```
+
+2. Unmount each automatically mounted partition, for example with `sudo umount /dev/sdX1`. Check the list again. The drive and all its children must have empty mount points.
+3. Enter the **whole disk** path you identified (such as `/dev/sdX`). Do not enter a numbered partition.
+
+```sh
+read -r -p 'Boot USB disk: ' usb
+lsblk -o PATH,TYPE,TRAN,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS "$usb"
+```
+
+4. Recheck that the displayed disk is the boot USB before running this block. Do not disconnect or replace drives during the operation.
+
+```sh
+(
+  set -eu
+  command -v cmp >/dev/null || { echo "Install diffutils first" >&2; exit 1; }
+  test -s "$iso" && test -f "$iso" || exit 1
+  test -b "$usb"
+  test "$(lsblk -dnro TRAN,TYPE,RO "$usb")" = 'usb disk 0'
+  seq=$(cat "/sys/class/block/$(basename "$(realpath "$usb")")/diskseq")
+  test -n "$seq"
+  bytes=$(stat -Lc %s "$iso")
+  test "$(sudo blockdev --getsize64 "$usb")" -ge "$bytes"
+  read -r -p "Type ERASE $usb to overwrite it: " answer
+  test "$answer" = "ERASE $usb"
+  mounts=$(lsblk -nro MOUNTPOINTS "$usb")
+  test -z "$mounts"
+  types=$(sudo lsblk -nro FSTYPE "$usb")
+  case "$types" in *crypto_LUKS*) echo 'Refusing LUKS media' >&2; exit 1 ;; esac
+  test "$(cat "/sys/class/block/$(basename "$(realpath "$usb")")/diskseq")" = "$seq"
+  sudo dd if="$iso" of="$usb" bs=4M conv=fsync,nocreat status=progress
+  sudo cmp -n "$bytes" "$iso" "$usb"
+  echo 'Boot USB verified'
+)
+```
+
+5. Safely eject the drive after `Boot USB verified` appears. If it does not appear, check for errors and verify the destination. Select this drive in the target computer’s boot menu.
 
 ### On every live boot
 
@@ -83,6 +132,31 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 
 > **Passphrases**
 > Enter them only at pinentry or cryptsetup prompts. Avoid screen recording and shell tracing. Keep an independent record of LUKS and key passphrases in case you lose a drive.
+
+<a id="initialize"></a>
+
+### Initialize each data USB with LUKS2 and ext4 in the live system
+
+> **This destroys data on the selected drive.** Connect **only the boot USB and the one drive to initialize**. Skip initialization when using an existing vault.
+
+In the live system, prepare one separate drive per role. Use an unmounted, writable USB disk with no detected signatures or partitions, or a FAT/exFAT filesystem on the whole disk or a single first MBR partition. Existing LUKS, ISO, GPT and multi-partition drives are rejected.
+
+```sh
+cd /etc/keyforge/scripts
+bash initialize-storage.sh
+```
+
+| Purpose | Input | Final erase confirmation |
+| --- | --- | --- |
+| Key storage | `vault` | `ERASE vault` |
+| Independent backup | `backup` | `ERASE backup` |
+| Transfer to your PC | `transfer` | `ERASE transfer` |
+
+1. Select the role and enter the whole disk path from the list. Match the size, model and serial number. Retype the path, then the confirmation phrase above.
+2. Follow cryptsetup’s prompts to confirm erasure and set the LUKS passphrase. Enter it again to unlock the volume for ext4 creation.
+3. Look for `Ready:` and `closed`. Record the role and UUID, remove the drive and repeat for the next one.
+
+If interrupted, inspect the drive with `lsblk`. If LUKS was already created, check the contents before attempting any further formatting.
 
 <a id="create"></a>
 
@@ -235,7 +309,7 @@ The revocation certificate is applied only to a disposable keyring. `Round trip 
 
 ### Recover a lost or damaged vault
 
-1. Prepare the backup and a [destination vault](#start). The original vault can stay disconnected.
+1. Prepare the backup and a [destination vault](#initialize). The original vault can stay disconnected.
 2. Run `bash restore-key.sh`. Select a generation and check the fingerprint as above.
 3. Confirm the destination and choose an unused profile name. Existing profiles cannot be overwritten.
 4. Verify an old signature and decrypt an earlier message. Repeat for each profile you need.
@@ -314,8 +388,8 @@ keys in a temporary directory under `/dev/shm`.
     guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh -- bash tests/run.sh
     bash tests/image.sh
     iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
-    guix shell python qemu -- python3 tests/vm.py "$iso"
+    guix shell python qemu dosfstools diffutils coreutils -- python3 tests/vm.py "$iso"
 
-The VM initializes only blank virtual USB drives. It uses no host keys or
+The VM initializes only disposable virtual USB drives. It uses no host keys or
 physical disks. Check booting, USB detection, keyboard layout, and pinentry
 display separately on the target hardware.

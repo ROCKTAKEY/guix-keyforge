@@ -33,7 +33,9 @@
 | `backup` | 保管用とは別の場所で保管 | 鍵一式と失効証明書 |
 | `transfer` | 日常用 PC へ移送 | 選んだ書き出しファイル |
 
-起動用以外の USB は、あらかじめディスク全体を LUKS で暗号化し、その中に ext4 ファイルシステムを作成してください。管理スクリプトに初期化機能はありません。パーティションや、すでに開いている LUKS ボリュームは選択できません。
+[起動用 USB を作成](#write-iso) → オフラインで起動 → [データ用 USB を初期化](#initialize)
+
+起動用には ISO を直接書き込みます。保管用・バックアップ用・移送用は、ディスク全体を LUKS2 で暗号化し、その中に ext4 を作成します。
 
 <details>
 <summary>端末用のテキスト図</summary>
@@ -60,10 +62,57 @@
 Guix が使える環境でリポジトリのルートから実行します。初回はネットワーク接続が必要な場合があります。
 
 ```sh
-guix time-machine -C channels.scm -- system image -t iso9660 system.scm
+iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
+ls -lh "$iso"
 ```
 
-生成された ISO を起動用 USB に書き込みます。書き込み先を間違えるとデータを失うため、保管用とバックアップ用は外しておきます。
+<a id="write-iso"></a>
+
+### 【起動用】Linux で USB に ISO を書き込む
+
+> **書き込み先のデータは失われます。** 接続するのは **起動用 USB だけ** です。保管用・バックアップ用・移送用 USB を外します。以下はビルド時と同じ Bash で実行します。
+
+1. 起動用 USB を挿す前後で次の一覧を比較し、増えたディスクの容量・型番・シリアル番号を確認します。ISO より大きく、消去してよい USB を使います。
+
+```sh
+lsblk -o PATH,TYPE,TRAN,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS
+```
+
+2. 自動マウントされたパーティションがあれば、一つずつアンマウントします（例：`sudo umount /dev/sdX1`）。一覧を再確認し、対象とその配下のマウント先がすべて空であることを確認します。
+3. 次の入力欄には、確認した **ディスク全体** のパスを入力します（例：`/dev/sdX`）。末尾に番号の付くパーティションは指定しません。
+
+```sh
+read -r -p 'Boot USB disk: ' usb
+lsblk -o PATH,TYPE,TRAN,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS "$usb"
+```
+
+4. 表示されたディスクが起動用 USB であることを再確認してから、次のブロックを実行します。処理中は USB を抜き差ししないでください。
+
+```sh
+(
+  set -eu
+  command -v cmp >/dev/null || { echo "Install diffutils first" >&2; exit 1; }
+  test -s "$iso" && test -f "$iso" || exit 1
+  test -b "$usb"
+  test "$(lsblk -dnro TRAN,TYPE,RO "$usb")" = 'usb disk 0'
+  seq=$(cat "/sys/class/block/$(basename "$(realpath "$usb")")/diskseq")
+  test -n "$seq"
+  bytes=$(stat -Lc %s "$iso")
+  test "$(sudo blockdev --getsize64 "$usb")" -ge "$bytes"
+  read -r -p "Type ERASE $usb to overwrite it: " answer
+  test "$answer" = "ERASE $usb"
+  mounts=$(lsblk -nro MOUNTPOINTS "$usb")
+  test -z "$mounts"
+  types=$(sudo lsblk -nro FSTYPE "$usb")
+  case "$types" in *crypto_LUKS*) echo 'Refusing LUKS media' >&2; exit 1 ;; esac
+  test "$(cat "/sys/class/block/$(basename "$(realpath "$usb")")/diskseq")" = "$seq"
+  sudo dd if="$iso" of="$usb" bs=4M conv=fsync,nocreat status=progress
+  sudo cmp -n "$bytes" "$iso" "$usb"
+  echo 'Boot USB verified'
+)
+```
+
+5. `Boot USB verified` が表示されたら安全に取り外します。表示されなかった場合はエラーと書き込み先を確認します。起動する PC のブートメニューでこの USB を選びます。
 
 ### Live USB で起動するたびに
 
@@ -82,6 +131,31 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 
 > **秘密情報の入力**
 > パスフレーズは pinentry または cryptsetup の専用プロンプトだけに入力します。録画やシェルのトレースは避け、LUKS と鍵のパスフレーズは媒体を失っても復旧できるよう別途保管してください。
+
+<a id="initialize"></a>
+
+### 【データ用】Live 環境で USB を LUKS2 と ext4 で初期化する（初回のみ）
+
+> **対象のデータは失われます。** 接続するのは **起動用 USB と初期化対象の 1 本だけ** です。既存の鍵を使うときは初期化を省略してください。
+
+Live 環境で、用途ごとに別の USB を 1 本ずつ準備します。対象は未マウントで書き込み可能な USB ディスクです。署名やパーティションが検出されないもの、または FAT/exFAT がディスク全体か MBR の第 1 パーティションだけにあるものを使います。既存の LUKS、ISO、GPT、複数パーティションは対象外です。
+
+```sh
+cd /etc/keyforge/scripts
+bash initialize-storage.sh
+```
+
+| 用途 | 入力 | 消去の最終確認 |
+| --- | --- | --- |
+| 保管用 | `vault` | `ERASE vault` |
+| バックアップ用 | `backup` | `ERASE backup` |
+| 移送用 | `transfer` | `ERASE transfer` |
+
+1. 用途を選び、一覧からディスク全体のパスを入力します。容量・型番・シリアル番号を照合し、パスを再入力してから表の確認文を入力します。
+2. cryptsetup の案内に従って消去を確認し、LUKS 用のパスフレーズを設定します。再度入力して開くと、内部に ext4 が作成されます。
+3. `Ready:` と `closed` を確認して用途と UUID を記録します。媒体を取り外し、次の USB で繰り返します。
+
+途中で失敗した場合は `lsblk` で状態を確認します。LUKS 作成後に中断した場合は、初期化を繰り返さず、媒体の内容を確認してください。
 
 <a id="create"></a>
 
@@ -228,7 +302,7 @@ ssh-add -L
 
 ### 保管用 USB の紛失・故障から復旧する
 
-1. バックアップ用 USB と、[準備済みの復元先](#start)を用意します。元の保管用 USB は不要です。
+1. バックアップ用 USB と、[準備済みの復元先](#initialize)を用意します。元の保管用 USB は不要です。
 2. `bash restore-key.sh` を実行し、上と同じ手順で世代を選び、フィンガープリントを照合します。
 3. 復元先を確認して未使用の管理名を入力します。既存の管理名は上書きできません。
 4. 復元した鍵で過去の署名を検証し、以前の暗号文を復号します。複数の主鍵が必要な場合は管理名ごとに繰り返します。
@@ -305,7 +379,7 @@ VM では、最初の起動時に作った署名と暗号文を、復元後の�
     guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh -- bash tests/run.sh
     bash tests/image.sh
     iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
-    guix shell python qemu -- python3 tests/vm.py "$iso"
+    guix shell python qemu dosfstools diffutils coreutils -- python3 tests/vm.py "$iso"
 
-VM は空の仮想 USB だけを初期化します。ホストの鍵や実ディスクは使いません。
+VM はテスト専用の仮想 USB だけを初期化します。ホストの鍵や実ディスクは使いません。
 実機での起動、USB の認識、キーボード配列、pinentry の端末表示は別途確認してください。
