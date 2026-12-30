@@ -9,7 +9,7 @@ trap 'echo "FAIL at $LINENO"' ERR
 cd /etc/keyforge/scripts
 test -s ../README.md
 test -s ../README.ja.md
-for diagram in boot drives keys profiles exports recovery rotation vm; do
+for diagram in boot check drives keys profiles exports recovery rotation vm; do
     for lang in '' .ja; do
         file="diagrams/$diagram$lang.svg"
         grep -Fq "]($file)" "../README$lang.md"

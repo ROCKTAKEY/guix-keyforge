@@ -25,6 +25,8 @@
                           ("keyforge/README.ja.md" ,(local-file "README.ja.md"))
                           ("keyforge/diagrams/boot.ja.svg" ,(local-file "diagrams/boot.ja.svg"))
                           ("keyforge/diagrams/boot.svg" ,(local-file "diagrams/boot.svg"))
+                          ("keyforge/diagrams/check.ja.svg" ,(local-file "diagrams/check.ja.svg"))
+                          ("keyforge/diagrams/check.svg" ,(local-file "diagrams/check.svg"))
                           ("keyforge/diagrams/drives.ja.svg" ,(local-file "diagrams/drives.ja.svg"))
                           ("keyforge/diagrams/drives.svg" ,(local-file "diagrams/drives.svg"))
                           ("keyforge/diagrams/exports.ja.svg" ,(local-file "diagrams/exports.ja.svg"))

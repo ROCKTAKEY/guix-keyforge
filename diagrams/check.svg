@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="305" viewBox="0 0 900 305" font-family="DejaVu Sans, Noto Sans CJK JP, sans-serif" role="img">
+<title>Reading gpg -K after a daily export</title>
+<rect width="900" height="305" rx="18" fill="#f6f8fa"/>
+<rect x="18" y="18" width="461" height="269" rx="14" fill="#142f43"/>
+<g font-family="DejaVu Sans Mono, monospace" font-size="20" fill="#ffffff">
+<text x="40" y="56" fill="#a8bed2">$ gpg -K</text>
+<rect x="34" y="73" width="61" height="33" rx="6" fill="#006958"/>
+<text x="40" y="97">sec#  ed25519  2030-01-01  [C]</text>
+<text x="117" y="133" fill="#99e8cf">A1B2C3D4...89ABCDEF</text>
+<text x="40" y="166">uid   Alice &lt;a@example.org&gt;</text>
+<rect x="34" y="181" width="49" height="93" rx="6" fill="#18539b"/>
+<text x="40" y="205">ssb   ed25519  2030-01-01  [S]</text>
+<text x="40" y="235">ssb   ed25519  2030-01-01  [A]</text>
+<text x="40" y="265">ssb   cv25519  2030-01-01  [E]</text>
+</g>
+<g fill="none" stroke-width="2.5" stroke-linejoin="round">
+<path d="M425 90H497V52H518" stroke="#00836e"/>
+<path d="M368 127H496V146H518" stroke="#00836e"/>
+<path d="M430 197H443V259H430M443 228H518" stroke="#4789d6"/>
+</g>
+<g font-size="22" font-weight="700" fill="#006958">
+<text x="532" y="58">Primary key unavailable</text>
+<text x="532" y="152">Match every digit</text>
+<text x="532" y="234" fill="#18539b">Three secret subkeys</text>
+</g>
+<g font-size="18" fill="#142f43">
+<text x="532" y="87">Expect sec# on the daily PC.</text>
+<text x="532" y="181">Only this example is shortened.</text>
+<text x="532" y="263">Signing, login and decryption</text>
+</g>
+</svg>
