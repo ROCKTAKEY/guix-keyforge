@@ -1,0 +1,78 @@
+"""Boot the supplied Live ISO twice, replacing the vault between boots."""
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def boot(directory, iso, phase):
+    serial = directory / "serial"
+    serial.write_bytes(b"")
+    monitor = directory / "monitor"
+    monitor.unlink(missing_ok=True)
+    test = directory / "fixture"
+    data = f"phase={phase}\n".encode() + Path("tests/guest.sh").read_bytes()
+    test.write_bytes(data.ljust((len(data) // 512 + 1) * 512, b" "))
+    args = [
+        "qemu-system-x86_64", "-m", "3072", "-smp", "2", "-accel", "tcg",
+        "-display", "none", "-no-reboot", "-boot", "d", "-cdrom", str(iso),
+        "-serial", f"file:{serial}", "-monitor", f"unix:{monitor},server,nowait",
+        "-smbios", "type=1,product=KeyforgeTest",
+        "-netdev", "hubport,id=isolated,hubid=0", "-device", "virtio-net-pci,netdev=isolated",
+        "-object", f"filter-dump,id=capture,netdev=isolated,file={directory}/{phase}.pcap",
+        "-device", "qemu-xhci",
+        "-drive", f"file={directory}/internal,format=raw,if=virtio",
+        "-drive", f"file={test},format=raw,if=virtio,readonly=on",
+    ]
+    for name in (phase, "backup", "transfer"):
+        args += ["-drive", f"file={directory}/{name},format=raw,id={name},if=none",
+                 "-device", f"usb-storage,drive={name},serial={name}"]
+    with subprocess.Popen(args) as vm:
+        try:
+            deadline = time.monotonic() + 360
+            while not monitor.exists() and vm.poll() is None and time.monotonic() < deadline:
+                time.sleep(.2)
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.connect(str(monitor))
+                retry = time.monotonic() + 15
+                while time.monotonic() < deadline and vm.poll() is None:
+                    output = serial.read_text(errors="replace")
+                    if "PASS" in output.splitlines() or "FAIL at " in output:
+                        print(output, flush=True)
+                        if "PASS" not in output.splitlines():
+                            raise RuntimeError(phase)
+                        return
+                    if "START" not in output and time.monotonic() > retry:
+                        # Use a normal console login. No test service in the production ISO.
+                        for char in "root\nbash /dev/vdb\n":
+                            key = {"\n": "ret", " ": "spc", "/": "slash"}.get(char, char)
+                            sock.sendall(f"sendkey {key} 25\n".encode())
+                            time.sleep(.09 if char != "\n" else 1)
+                        retry = time.monotonic() + 12
+                    time.sleep(.5)
+            raise RuntimeError(serial.read_text(errors="replace") or "No guest response")
+        finally:
+            vm.terminate()
+            vm.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    iso = Path(sys.argv[1]).resolve(strict=True)
+    if not iso.is_file():
+        raise ValueError("Expected a regular ISO file")
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        for disk in ("internal", "original", "backup", "transfer", "fresh"):
+            with (directory / disk).open("wb") as f:
+                f.truncate(128 << 20)
+        for phase in ("original", "fresh"):
+            boot(directory, iso, phase)
+            # An empty libpcap capture contains only its 24-byte file header.
+            if (directory / f"{phase}.pcap").stat().st_size != 24:
+                raise RuntimeError("unexpected network traffic or invalid capture")
+            with (directory / "internal").open("rb") as f:
+                while chunk := f.read(1 << 20):
+                    if any(chunk):
+                        raise RuntimeError("internal disk modified")
