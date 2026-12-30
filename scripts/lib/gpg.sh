@@ -54,3 +54,65 @@ export_key() {
         *) return 1 ;;
     esac
 }
+
+check_backup() (
+    cd "$1" || exit
+    sha256sum inventory public.gpg secret.gpg revoke.rev | cmp - SHA256SUMS
+)
+
+restore_backup() {
+    local key
+    check_backup "$1"
+    gpg --import-options restore --import "$1/secret.gpg"
+    key=$(primary)
+    inventory | cmp - "$1/inventory"
+    mkdir -p "$GNUPGHOME/openpgp-revocs.d"
+    cp "$1/revoke.rev" "$GNUPGHOME/openpgp-revocs.d/$key.rev"
+}
+
+verify_backup() (
+    local tmp key
+    tmp=$(mktemp -d "${work:?}/tmp.XXXXXXXX")
+    export GNUPGHOME=$tmp/home
+    mkdir "$GNUPGHOME"
+    restore_backup "$1"
+    key=$(primary)
+    if [[ $# -gt 1 && $key != "$2" ]]; then
+        echo "Backup fingerprint mismatch." >&2
+        exit 1
+    fi
+    echo "Restored $key"
+    # Expired or revoked keys must still be recoverable for historical decryption.
+    if gpg --with-colons --list-keys | gawk -F: '$1=="pub" && $12~/S/ && $12~/E/ {ok=1} END{exit !ok}'; then
+        echo keyforge > "$tmp/plain"
+        gpg --trust-model always -u "$key" -r "$key" -o "$tmp/message" -se "$tmp/plain"
+        gpg -d "$tmp/message" | cmp - "$tmp/plain"
+    else
+        echo "No active signing/encryption pair. Round trip skipped." >&2
+    fi
+    gpgconf --kill all
+    # Apply revocation only to the disposable public keyring.
+    tmp=$(mktemp -d "${work:?}/tmp.XXXXXXXX")
+    export GNUPGHOME=$tmp/home
+    mkdir "$GNUPGHOME"
+    gpg --import "$1/public.gpg"
+    sed 's/^:-----BEGIN/-----BEGIN/' "$1/revoke.rev" | gpg --import
+    gpg --with-colons --list-keys "$key" | grep '^pub:r:' >/dev/null
+    gpgconf --kill all
+)
+
+save_backup() {
+    local key stage
+    key=$(primary)
+    stage=$(mktemp -d "$1/.pending.XXXXXXXX")
+    inventory > "$stage/inventory"
+    gawk '$3!="+" {exit 1}' "$stage/inventory"
+    gpg -o "$stage/public.gpg" --export "$key"
+    gpg -o "$stage/secret.gpg" --export-options backup --export-secret-keys "$key"
+    cp "$GNUPGHOME/openpgp-revocs.d/$key.rev" "$stage/revoke.rev"
+    (cd "$stage" || exit; sha256sum inventory public.gpg secret.gpg revoke.rev > SHA256SUMS)
+    verify_backup "$stage"
+    generation="$1/$key-$(date -u +%Y%m%dT%H%M%SZ)-${stage##*.}"
+    mv -T "$stage" "$generation"
+    echo "Verified ${generation##*/}"
+}

@@ -6,6 +6,7 @@ cleanup() { for h in "$work"/*/home; do gpgconf --homedir "$h" --kill all || :; 
 trap cleanup EXIT
 export GNUPGHOME=$work/original/home
 mkdir -p "$GNUPGHOME"
+original=$GNUPGHOME
 gpg() { command gpg --batch --pinentry-mode loopback --passphrase '' "${clock[@]}" "$@"; }
 clock=()
 source scripts/lib/gpg.sh
@@ -36,3 +37,21 @@ if command -v git >/dev/null && command -v ssh-add >/dev/null; then
 else
     echo "Git and SSH agent checks skipped (install git and openssh)" >&2
 fi
+GNUPGHOME=$original
+mkdir "$work/backup"
+save_backup "$work/backup"
+saved=${generation:?}
+check_backup "$saved"
+GNUPGHOME=$work/restored/home
+mkdir -p "$GNUPGHOME"
+restore_backup "$saved"
+gpg --verify "$work/sig" "$work/plain"
+gpg -d "$work/cipher" | cmp - "$work/plain"
+add_subkey "$fp" sign 1y
+for file in secret.gpg public.gpg inventory revoke.rev; do
+    cp -r "$saved" "$work/bad"
+    echo damage >> "$work/bad/$file"
+    if bash -e -c 'source scripts/lib/gpg.sh; check_backup "$1"' _ "$work/bad"; then exit 1; fi
+    rm -r "$work/bad"
+done
+GNUPGHOME=$original

@@ -9,4 +9,5 @@ read -r -p 'Subkey validity (e.g. 3y): ' sub
 [[ -n $uid && $uid != -* && -n $cert && -n $sub ]]
 create_key "$uid" "$cert" "$sub" "$preset"
 gpg --with-subkey-fingerprint --list-secret-keys
+backup
 transfer

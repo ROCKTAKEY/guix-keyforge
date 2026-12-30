@@ -47,7 +47,48 @@ ln -s "$work/vault" "$work/vault/keys/link"
 if (use_profile link); then exit 1; fi
 rm "$work/vault/keys/link"
 
+source scripts/lib/storage.sh
+save_all "$work/backup" <<< ALL
+sets=("$work"/backup/all-*)
+[[ ${#sets[@]} == 1 ]]
+setdir=${sets[0]}
+generation=$(choose_generation "$work/backup" "${setdir##*/}" <<< personal-2030)
+verify_backup "${generation:?}" "$new"
+# Even a complete, internally consistent backup must match its directory.
+if (verify_backup "$generation" "$old"); then exit 1; fi
+new_profile recovered
+restore_backup "$generation"
+[[ $(primary) == "$new" ]]
+[[ $(inventory | wc -l) == 5 ]]
+if (choose_generation "$work/backup" "${setdir##*/}" <<< ../legacy); then exit 1; fi
+if (choose_generation "$work/backup" "${setdir##*/}" <<< absent); then exit 1; fi
+if generation_name 'DEAD-20260101T120000Z-abcdefgh'; then exit 1; fi
+generation_name "$(printf '%064d' 1)-20260101T120000Z-abcdefgh"
+use_profile legacy
+save_backup "$work/backup"
+generation=$(choose_generation "$work/backup" "${generation##*/}")
+[[ $(head -1 "$generation/inventory") == "$old "* ]]
+rm "$GNUPGHOME/openpgp-revocs.d/$old.rev"
+if bash -euo pipefail -c '
+    work=$1
+    source scripts/lib/gpg.sh
+    source scripts/lib/profiles.sh
+    source scripts/lib/storage.sh
+    save_all "$work/backup" <<< ALL
+' _ "$work"; then exit 1; fi
+sets=("$work"/backup/all-*)
+[[ ${#sets[@]} == 1 ]]
 
 new_profile work
 create_key "$uid" 0 1y rsa4096
 gpg --with-colons -K | gawk -F: '$1=="sec" || $1=="ssb" {if ($3!=4096 || $4!=1) exit 1; n++} END{if(n!=4) exit 1}'
+
+# Older RSA vaults must remain recoverable after the preset changes.
+new_profile previous
+gpg --quick-generate-key "$uid" rsa3072 cert 0
+previous=$(primary)
+for use in sign auth encr; do gpg --quick-add-key "$previous" rsa3072 "$use" 1y; done
+save_backup "$work/backup"
+new_profile restored
+restore_backup "$generation"
+[[ $(primary) == "$previous" ]]

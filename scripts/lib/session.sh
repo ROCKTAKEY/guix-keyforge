@@ -34,3 +34,19 @@ transfer() {
     echo "Saved in ${out##*/}"
 }
 start_session
+
+backup() {
+    open_volume backup
+    save_backup "$work/backup"
+}
+
+select_backup() {
+    local name
+    open_volume backup
+    ls -1 "$work/backup"
+    read -r -p 'Backup directory name: ' name
+    generation=$(choose_generation "$work/backup" "$name")
+    name=${generation##*/}
+    verify_backup "$generation" "${name%%-*}"
+    confirm "${name%%-*}"
+}

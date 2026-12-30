@@ -45,3 +45,45 @@ list_profiles() {
         gpg --with-subkey-fingerprint --list-secret-keys
     done
 }
+
+# Publish a set only after every member has passed an independent restore.
+save_all() (
+    local stage name dest
+    list_profiles
+    (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
+    confirm ALL
+    stage=$(mktemp -d "$1/.pending.XXXXXXXX")
+    for name in "${profiles[@]}"; do
+        use_profile "$name"
+        mkdir "$stage/$name"
+        save_backup "$stage/$name"
+    done
+    dest="$1/all-$(date -u +%Y%m%dT%H%M%SZ)-${stage##*.}"
+    mv -T "$stage" "$dest"
+    echo "Verified set: ${dest##*/}"
+)
+
+generation_name() {
+    [[ $1 =~ ^[0-9A-F]{40,}-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+$ ]]
+}
+
+choose_generation() {
+    local dir=$1/$2 name
+    local -a entries
+    if [[ $2 =~ ^all-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+$ ]]; then
+        [[ -d $dir && ! -L $dir ]] || return 1
+        ls -1 "$dir" >&2
+        read -r -p 'Key name in this backup: ' name
+        [[ $name == legacy ]] || valid_name "$name" || return 1
+        [[ -d $dir/$name && ! -L $dir/$name ]] || return 1
+        entries=("$dir/$name"/*)
+        [[ ${#entries[@]} == 1 ]] || return 1
+        dir=${entries[0]}
+    else
+        generation_name "$2" || return 1
+    fi
+    name=${dir##*/}
+    generation_name "$name" || return 1
+    [[ -d $dir && ! -L $dir ]] || return 1
+    echo "$dir"
+}
