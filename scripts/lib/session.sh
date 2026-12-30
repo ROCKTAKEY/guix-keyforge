@@ -50,3 +50,10 @@ select_backup() {
     verify_backup "$generation" "${name%%-*}"
     confirm "${name%%-*}"
 }
+
+finish_update() {
+    gpg --with-subkey-fingerprint --list-secret-keys
+    backup
+    echo "Redistribute the updated public key and refresh daily machines."
+    transfer
+}

@@ -5,4 +5,5 @@ for file in scripts/*.sh scripts/lib/*.sh tests/*.sh; do bash -n "$file"; done
 shellcheck -S warning scripts/*.sh scripts/lib/*.sh tests/*.sh
 bash tests/storage.sh
 bash tests/keys.sh
+bash tests/passphrase.sh
 bash tests/profiles.sh

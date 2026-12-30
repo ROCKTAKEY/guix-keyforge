@@ -116,3 +116,30 @@ save_backup() {
     mv -T "$stage" "$generation"
     echo "Verified ${generation##*/}"
 }
+
+subkey_index() {
+    inventory | gawk -v fp="$1" 'NR>1 && $1==fp && $5!="revoked" {print NR-1; found=1}
+        END {if (!found) exit 1}'
+}
+
+renew() {
+    local key=$1 expiry=$2 target
+    shift 2
+    if [[ $# == 1 && $1 == "$key" ]]; then
+        gpg --quick-set-expire "$key" "$expiry"
+    else
+        (( $# > 0 ))
+        for target; do subkey_index "$target" >/dev/null; done
+        gpg --quick-set-expire "$key" "$expiry" "$@"
+    fi
+}
+
+revoke() {
+    local index
+    index=$(subkey_index "$2")
+    [[ $3 =~ ^[0123]$ ]]
+    # GnuPG has no --quick-revoke-subkey. Only feed the edit dialogue, never PINs.
+    printf 'key %s\nrevkey\ny\n%s\n\ny\nsave\n' "$index" "$3" |
+        gpg --batch --command-fd 0 --edit-key "$1"
+    inventory | grep "^$2 .* revoked$" >/dev/null
+}
