@@ -1,6 +1,7 @@
 """Boot the supplied Live ISO twice, replacing the vault between boots."""
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ def boot(directory, iso, phase):
     test.write_bytes(data.ljust((len(data) // 512 + 1) * 512, b" "))
     args = [
         "qemu-system-x86_64", "-m", "3072", "-smp", "2", "-accel", "tcg",
-        "-display", "none", "-no-reboot", "-boot", "d", "-cdrom", str(iso),
+        "-display", "none", "-no-reboot",
         "-serial", f"file:{serial}", "-monitor", f"unix:{monitor},server,nowait",
         "-smbios", "type=1,product=KeyforgeTest",
         "-netdev", "hubport,id=isolated,hubid=0", "-device", "virtio-net-pci,netdev=isolated",
@@ -26,6 +27,11 @@ def boot(directory, iso, phase):
         "-drive", f"file={directory}/internal,format=raw,if=virtio",
         "-drive", f"file={test},format=raw,if=virtio,readonly=on",
     ]
+    if phase == "original":
+        args += ["-drive", f"file={directory}/boot,format=raw,id=stick,if=none",
+                 "-device", "usb-storage,drive=stick,serial=boot,bootindex=1"]
+    else:
+        args += ["-boot", "d", "-cdrom", str(iso)]
     for name in (phase, "backup", "transfer"):
         args += ["-drive", f"file={directory}/{name},format=raw,id={name},if=none",
                  "-device", f"usb-storage,drive={name},serial={name}"]
@@ -67,8 +73,21 @@ if __name__ == "__main__":
         for disk in ("internal", "original", "backup", "transfer", "fresh"):
             with (directory / disk).open("wb") as f:
                 f.truncate(128 << 20)
+        # Use only regular files owned by this test as writable disks.
+        stick = directory / "boot"
+        subprocess.run(["dd", f"if={iso}", f"of={stick}", "bs=4M", "conv=fsync",
+                        "status=none"], check=True)
+        # A typical new drive has a single FAT32 partition, starting at 1 MiB.
+        backup = directory / "backup"
+        with backup.open("r+b") as disk:
+            disk.seek(446)
+            disk.write(struct.pack("<B3xB3xII", 0, 0x0C, 2048, backup.stat().st_size // 512 - 2048))
+            disk.seek(510)
+            disk.write(b"\x55\xaa")
+        subprocess.run(["mkfs.fat", "-F", "32", "--offset=2048", str(backup)], check=True)
         for phase in ("original", "fresh"):
             boot(directory, iso, phase)
+            subprocess.run(["cmp", "-n", str(iso.stat().st_size), iso, stick], check=True)
             # An empty libpcap capture contains only its 24-byte file header.
             if (directory / f"{phase}.pcap").stat().st_size != 24:
                 raise RuntimeError("unexpected network traffic or invalid capture")

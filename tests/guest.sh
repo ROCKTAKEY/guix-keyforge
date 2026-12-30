@@ -48,33 +48,52 @@ for dev in "$vault" "$backup" "$transfer"; do
     [[ $dev =~ ^/dev/sd[a-z]$ && $(lsblk -dnro SIZE -b "$dev") == 134217728 ]]
 done
 echo disposable-keyforge-test > /run/test-key
-format_usb() {
-    cryptsetup luksFormat --batch-mode --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$1" /run/test-key
-    command cryptsetup open "$1" init --key-file /run/test-key
-    mkfs.ext4 -q /dev/mapper/init
-    udevadm settle
-    cryptsetup close init
-    udevadm settle
-}
-echo "$vault $backup $transfer"
-format_usb "$vault"
-# Only these prompt adapters are test-specific. All filesystem operations are real.
+# Only the credential and cost settings below differ from the live workflow.
+# Test inputs stay inside the VM. The CLI still uses the real cryptsetup.
 cryptsetup() {
-    if [[ $1 == open ]]; then
-        command cryptsetup "$@" --key-file /run/test-key
-    else
-        command cryptsetup "$@"
-    fi
+    case $1 in
+        luksFormat)
+            [[ $2 == --type && $3 == luks2 && $4 == --verify-passphrase ]]
+            command cryptsetup luksFormat --type luks2 --batch-mode --pbkdf pbkdf2 \
+                --pbkdf-force-iterations 1000 "${@:5}" /run/test-key ;;
+        open) command cryptsetup "$@" --key-file /run/test-key ;;
+        *) command cryptsetup "$@" ;;
+    esac
+}
+initialize() {
+    printf '%s\n' "$1" "$2" "$2" "ERASE $1" | bash initialize-storage.sh
+}
+format_usb() {
+    initialize "$1" "$2"
+    command cryptsetup isLuks --type luks2 "$2"
+    [[ $(blkid -p -s LABEL -o value "$2") == "kf-$1" ]]
+    if compgen -G "/dev/mapper/keyforge-*" >/dev/null; then false; fi
 }
 gpg() { command gpg --batch --pinentry-mode loopback --passphrase '' "$@"; }
 tty() { echo /dev/tty1; }
 export -f cryptsetup gpg tty
+if initialize vault /dev/vda; then false; fi
+if [[ $phase == original ]]; then
+    if initialize vault "$(disk boot)"; then false; fi
+    [[ $(blkid -p -s TYPE -o value "${backup}1") == vfat ]]
+    if initialize backup "${backup}1"; then false; fi
+    mount "${backup}1" /mnt
+    if initialize backup "$backup"; then false; fi
+    umount /mnt
+fi
+before=$(sha256sum "$vault")
+if printf '%s\n' vault "$vault" "$vault" CANCEL | bash initialize-storage.sh; then false; fi
+[[ $before == "$(sha256sum "$vault")" ]]
+format_usb vault "$vault"
+uuid=$(cryptsetup luksUUID "$vault")
+if initialize transfer "$vault"; then false; fi
+[[ $uuid == "$(cryptsetup luksUUID "$vault")" ]]
 if [[ $phase == original ]]; then
     echo wrong > /run/wrong
     if command cryptsetup open --test-passphrase --key-file /run/wrong "$vault"; then false; fi
     if bash create-key.sh <<< "$vault"$'\n'CANCEL; then false; fi
-    format_usb "$backup"
-    format_usb "$transfer"
+    format_usb backup "$backup"
+    format_usb transfer "$transfer"
     bash create-key.sh <<ANSWERS
 $vault
 $vault
