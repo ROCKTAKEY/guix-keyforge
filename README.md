@@ -139,7 +139,7 @@ Key operations use the live system’s `pinentry-tty`. If an older image reporte
 
 Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. The menu stores no passphrases. Fingerprint checks and GnuPG prompts still apply.
 
-**Keep drives connected and type `quit` before leaving.** The menu exits after five minutes waiting at the action prompt. Check for closing errors before unplugging. Standalone scripts still close drives after each operation.
+**Keep drives connected and type `quit` before leaving.** The menu exits after five minutes waiting at the action prompt. See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
 
 Cancelling creation removes a newly created empty profile directory. Keys or unexpected files are retained on the vault. Use `list` to check the result.
 
@@ -412,9 +412,17 @@ If a backup or export fails after an update, the vault still contains the change
 
 - [ ] Verify the backup of each changed key.
 - [ ] Redistribute the public key after expiry or subkey changes. Refresh daily subkeys and SSH settings as needed.
-- [ ] Check `lsblk` for unmounted data drives and closed LUKS mappings.
 
-Remove the data drives and run `poweroff`.
+1. If you are using the menu, enter `quit` at the `Action` prompt. `Closing drives...` marks the start of cleanup. Wait for the shell prompt to return.
+2. Run `lsblk -o PATH,TYPE,FSTYPE,MOUNTPOINTS`. For each data USB drive, check that `MOUNTPOINTS` is empty and no child row has `TYPE` set to `crypt`. The `crypto_LUKS` label in `FSTYPE` remains visible after closing LUKS. If cleanup reported an error or a mount or mapping remains active, leave the drives connected and investigate before continuing.
+3. Run these commands in order from the live system’s root shell.
+
+   ```sh
+   sync
+   halt
+   ```
+
+4. Once the machine has powered off completely, remove all USB drives, including the boot drive.
 
 <a id="tests"></a>
 
