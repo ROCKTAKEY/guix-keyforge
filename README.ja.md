@@ -136,7 +136,9 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 
 ### 続けて作業する場合
 
-`/etc/keyforge/scripts` で `bash menu.sh` を実行します。`list` で保管用 USB を開き、`create` で作成、`backup` で保存、`all` で一括保存します。各 USB は初めて使うときにロックを解除します。パスフレーズは保存しません。鍵の確認と GnuPG のパスフレーズ入力は引き続き必要です。
+`/etc/keyforge/scripts` で `bash menu.sh` を実行します。`list` で保管用 USB を開き、`create` で作成、`backup` で保存、`all` で一括保存します。USB は初回のみ番号で選択してロックを解除します。候補が一つなら Enter だけで選べます。メニューを終了するまで、同じ USB の再選択は不要です。
+
+`gpg-agent` は管理名ごとにパスフレーズをメモリに保持し、最長 30 分間再利用します。途中で使っても制限時間は延びません。スクリプトはパスフレーズをファイルに保存しません。別の鍵を使うときや秘密鍵を書き出すとき、独立した環境で復元を検証するときは、再入力を求められることがあります。`quit` またはメニューのタイムアウトで保管用 USB のエージェントを停止します。パスフレーズを変更した場合は、バックアップの前に対象のエージェントを停止します。
 
 **作業中は USB を抜かず、離席前に `quit` を入力してください。** [電源を切る手順](#finish)も確認してください。個別にスクリプトを実行した場合は、毎回 USB をアンマウントして LUKS を閉じます。
 
@@ -445,7 +447,7 @@ VM では、最初の起動時に作った署名と暗号文を、復元後の�
 
 リポジトリのルートで実行します。`tests/run.sh` は `/dev/shm` に一時ディレクトリを作り、使い捨ての鍵で検証します。
 
-    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh python -- bash tests/run.sh
+    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh python pinentry-tty -- bash tests/run.sh
     bash tests/image.sh
     iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
     guix shell python qemu dosfstools diffutils coreutils -- python3 tests/vm.py "$iso"

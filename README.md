@@ -137,7 +137,9 @@ Key operations use the live system’s `pinentry-tty`. If an older image reporte
 
 ### Run several operations
 
-Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. The menu stores no passphrases. Fingerprint checks and GnuPG prompts still apply.
+Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. Use `lsblk` to check connected drives. Choose each drive by number, or press Enter for the only candidate. The menu reuses the open drive until you quit.
+
+For each vault profile, `gpg-agent` can reuse a passphrase for up to 30 minutes from when it was cached. Repeated use does not extend that limit. The scripts never save passphrases to disk. Expect separate prompts for different keys, secret key exports and independent restore checks. The menu stops vault agents when you quit or the action prompt times out. Changing a passphrase clears the affected agent before backup.
 
 **Keep drives connected and type `quit` before leaving.** See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
 
@@ -454,7 +456,7 @@ it restores the keys without the original vault and checks both artifacts.
 Run these commands at the repository root. `tests/run.sh` creates disposable
 keys in a temporary directory under `/dev/shm`.
 
-    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh python -- bash tests/run.sh
+    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh python pinentry-tty -- bash tests/run.sh
     bash tests/image.sh
     iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
     guix shell python qemu dosfstools diffutils coreutils -- python3 tests/vm.py "$iso"
