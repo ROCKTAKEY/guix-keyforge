@@ -276,3 +276,38 @@ inspect_target() {
     initializable "$disk" "$tree" "$mounted" "$outer" "$inner" || return 1
     echo "$seq"
 }
+
+eject_volume() {
+    local role
+    local -a opened=()
+    for role in vault backup transfer; do
+        if [[ -f $work/$role.device ]]; then opened+=("$role"); fi
+    done
+    choose_one role 'Drive to close' "${opened[@]}" || return 1
+    # Vault agents may hold files open. Leave them alone for other drives.
+    if [[ $role == vault ]]; then (finish_action 0) || return 1; fi
+    if [[ ! -d $work/$role ]] || ! close_volume "$role"; then
+        echo "DO NOT UNPLUG $role. Close files and retry eject." >&2
+        return 1
+    fi
+    echo "Closed $role. Safe to unplug."
+}
+
+format_volume() {
+    local dev=$1 seq=$2 label=$3 rc
+    local -a options=()
+    # The interactive caller already confirmed the device and ERASE phrase.
+    # Keep double entry enabled even when suppressing the extra YES prompt.
+    if [[ -t 0 ]]; then options=(--batch-mode); fi
+    while :; do
+        udevadm settle || return 1
+        [[ $(inspect_target "$dev") == "$seq" ]] || {
+            echo 'Device changed. Aborting.' >&2
+            return 1
+        }
+        cryptsetup luksFormat --type luks2 --verify-passphrase "${options[@]}" --label "$label" "$dev" && return 0
+        rc=$?
+        [[ $rc == 2 && -t 0 ]] || return "$rc"
+        echo 'Passphrase rejected. Enter both again or press Ctrl+C to cancel.' >&2
+    done
+}

@@ -6,26 +6,40 @@ source "$(dirname "$0")/lib/input.sh"
 start_session
 init_input
 
-echo 'Prepare ONE data USB. Disconnect unrelated drives. NEVER select the boot USB.'
+echo 'Check the model and serial. Disconnect unrelated drives. NEVER select the boot USB.'
 prompt role 'Role (vault / backup / transfer): ' vault backup transfer
 udevadm settle
 lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
-read -r -p 'Whole USB disk path: ' input
+if [[ -t 0 ]]; then
+    candidates=()
+    declare -A sequences=()
+    while read -r disk; do
+        if number=$(inspect_target "$disk"); then
+            candidates+=("$disk")
+            sequences[$disk]=$number
+        fi
+    done < <(lsblk -dnro PATH)
+    choose_one input 'Blank or FAT USB to erase' "${candidates[@]}"
+else
+    read -r input
+fi
 dev=$(realpath -e -- "$input")
 seq=$(inspect_target "$dev") || {
     echo 'Refusing target. Use a blank or single FAT USB disk, unmounted and writable.' >&2
     exit 1
 }
+if [[ -t 0 && ${sequences[$dev]} != "$seq" ]]; then exit 1; fi
 lsblk -o PATH,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS "$dev"
 echo "WARNING: ALL DATA on $dev will be lost. New role: ${role:?}."
-confirm "$dev"
-confirm "ERASE ${role:?}"
-udevadm settle
-[[ $(inspect_target "$dev") == "$seq" ]] || { echo 'Device changed. Aborting.' >&2; exit 1; }
-
+if [[ -t 0 ]]; then
+    confirm "ERASE ${role:?} $dev"
+else
+    confirm "$dev"
+    confirm "ERASE ${role:?}"
+fi
 name=keyforge-$$-init
 label=kf-$role
-cryptsetup luksFormat --type luks2 --verify-passphrase --label "$label" "$dev"
+format_volume "$dev" "$seq" "$label"
 udevadm settle
 [[ $(cat "/sys/class/block/${dev##*/}/diskseq") == "$seq" ]]
 cryptsetup isLuks --type luks2 "$dev"

@@ -107,3 +107,37 @@ cryptsetup() {
 }
 """)
     exercise(root)
+
+# Format retries require a terminal. Mock every operation on the device.
+with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
+    pid, fd = pty.fork()
+    if not pid:
+        os.environ["work"] = directory
+        os.execlp("bash", "bash", "-ec", r"""
+source scripts/lib/storage.sh
+udevadm() { :; }
+inspect_target() {
+    if [[ $scenario == swap && -f $work/attempt ]]; then echo 2; else echo 1; fi
+}
+cryptsetup() {
+    [[ $* == 'luksFormat --type luks2 --verify-passphrase --batch-mode --label kf-transfer fake' ]] || exit 3
+    if [[ -f $work/attempt ]]; then
+        [[ $scenario == retry ]] || exit 4
+        return 0
+    fi
+    touch "$work/attempt"
+    if [[ $scenario == error ]]; then return 5; fi
+    return 2
+}
+for scenario in retry swap error; do
+    rm -f "$work/attempt"
+    if format_volume fake 1 kf-transfer; then
+        [[ $scenario == retry ]]
+    else
+        [[ $scenario != retry ]]
+    fi
+    [[ -f $work/attempt ]]
+done
+""")
+    assert os.waitpid(pid, 0)[1] == 0
+    os.close(fd)

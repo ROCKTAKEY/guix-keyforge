@@ -46,3 +46,27 @@ if initializable 'usb disk 0' $'disk 0\ncrypt 0' '' '' ''; then exit 1; fi
     grep -q 'DO NOT UNPLUG' "$work/error"
     grep -q 'cd /' "$work/error"
 )
+
+(
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    mkdir "$work"/{vault,backup,transfer,luks-agent}
+    touch "$work"/{vault,backup,transfer}.device
+    choose_one() { printf -v "$1" %s "$choice"; }
+    mountpoint() { return 0; }
+    umount() { [[ $1 == "$work/$choice" && $busy == no ]]; }
+    cryptsetup() { exit 2; }
+    choice=backup busy=yes
+    if eject_volume; then exit 1; fi
+    [[ -f $work/backup.device ]]
+    busy=no
+    eject_volume
+    [[ ! -e $work/backup.device && -f $work/vault.device && -d $work/luks-agent ]]
+    choice=transfer
+    eject_volume
+    [[ -d $work/vault && ! -e $work/transfer ]]
+    stop_agent() { :; }
+    choice=vault
+    eject_volume
+    [[ ! -d $work/luks-agent && ! -e $work/vault.device ]]
+)
