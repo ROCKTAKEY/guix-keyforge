@@ -132,6 +132,8 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 > **秘密情報の入力**
 > パスフレーズは pinentry または cryptsetup の専用プロンプトだけに入力します。録画やシェルのトレースは避け、LUKS と鍵のパスフレーズは媒体を失っても復旧できるよう別途保管してください。
 
+鍵操作では Live 環境の `pinentry-tty` を使用します。`No pinentry` が出た旧版からは起動用 USB だけを更新してください。保管用 USB の再初期化や既存鍵の作り直しは不要です。
+
 ### 続けて作業する場合
 
 `/etc/keyforge/scripts` で `bash menu.sh` を実行します。`list` で保管用 USB を開き、`create` で作成、`backup` で保存、`all` で一括保存します。各 USB は初めて使うときにロックを解除します。パスフレーズは保存しません。鍵の確認と GnuPG のパスフレーズ入力は引き続き必要です。

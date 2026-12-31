@@ -133,6 +133,8 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 > **Passphrases**
 > Enter them only at pinentry or cryptsetup prompts. Avoid screen recording and shell tracing. Keep an independent record of LUKS and key passphrases in case you lose a drive.
 
+Key operations use the live system’s `pinentry-tty`. If an older image reported `No pinentry`, update only the boot USB. Keep the existing vault and keys.
+
 ### Run several operations
 
 Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. The menu stores no passphrases. Fingerprint checks and GnuPG prompts still apply.

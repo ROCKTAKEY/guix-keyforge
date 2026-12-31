@@ -47,6 +47,7 @@
                           ("keyforge/scripts/create-key.sh" ,(local-file "scripts/create-key.sh"))
                           ("keyforge/scripts/export-key.sh" ,(local-file "scripts/export-key.sh"))
                           ("keyforge/scripts/initialize-storage.sh" ,(local-file "scripts/initialize-storage.sh"))
+                          ("keyforge/scripts/lib/agent.sh" ,(local-file "scripts/lib/agent.sh"))
                           ("keyforge/scripts/lib/gpg.sh" ,(local-file "scripts/lib/gpg.sh"))
                           ("keyforge/scripts/lib/profiles.sh" ,(local-file "scripts/lib/profiles.sh"))
                           ("keyforge/scripts/lib/session.sh" ,(local-file "scripts/lib/session.sh"))

@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 base=$(dirname "$0")
 source "$base/lib/storage.sh"
+source "$base/lib/agent.sh"
 source "$base/lib/gpg.sh"
 source "$base/lib/profiles.sh"
 declare -a profiles
