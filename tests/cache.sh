@@ -22,9 +22,13 @@ cat >> "$fixture/lib/storage.sh" <<'MOCK'
 start_session() {
     work=$fixture/session
     mappings=()
+    mkdir "$work/backup"
+    echo "fake uuid" > "$work/backup.device"
     trap cleanup EXIT
 }
 open_volume() { :; }
+mountpoint() { return 1; }
+cryptsetup() { exit 2; }
 close_volumes() {
     # Check before detaching the vault. An agent must not outlive the menu.
     if gpg-connect-agent --no-autostart 'GETINFO pid' /bye 2>/dev/null | grep -q '^D '; then
@@ -64,10 +68,11 @@ gpgconf --kill all
 for end in quit timeout; do
     mkfifo "$fixture/$end"
     exec 8<>"$fixture/$end"
-    printf 'list\nlist\n' >&8
+    printf 'list\neject\nbackup\nlist\n' >&8
     if [[ $end == quit ]]; then echo quit >&8; fi
     timeout 20 bash "$fixture/menu.sh" <&8 > "$fixture/output"
     exec 8>&-
+    grep -q '^Closed backup. Safe to unplug.' "$fixture/output"
     grep -q '^Closing drives' "$fixture/output"
     if grep -q "Action cancelled or failed" "$fixture/output"; then exit 1; fi
     [[ -s $fixture/first && -s $fixture/second && -d $fixture/closed ]]
