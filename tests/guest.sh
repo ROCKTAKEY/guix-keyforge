@@ -69,9 +69,13 @@ format_usb() {
     [[ $(blkid -p -s LABEL -o value "$2") == "kf-$1" ]]
     if compgen -G "/dev/mapper/keyforge-*" >/dev/null; then false; fi
 }
-gpg() { command gpg --batch --pinentry-mode loopback --passphrase '' "$@"; }
-tty() { echo /dev/tty1; }
-export -f cryptsetup gpg tty
+# Feed the ordinary script questions by heredoc, but give pinentry an
+# independent real terminal. Never substitute gpg or its pinentry mode.
+tty() { command tty </dev/ttyS1; }
+export -f cryptsetup tty
+GPG_TTY=$(tty)
+export GPG_TTY
+source lib/agent.sh
 if initialize vault /dev/vda; then false; fi
 if [[ $phase == original ]]; then
     if initialize vault "$(disk boot)"; then false; fi
@@ -96,6 +100,10 @@ if [[ $phase == original ]]; then
     format_usb transfer "$transfer"
     # Abort at the preset prompt, then use the exact same name.
     if printf "%s\n" "$vault" "$vault" personal-2026 "" | bash create-key.sh; then false; fi
+    # The host cancels the first live pinentry request with Ctrl+D.
+    if printf '%s\n' "$vault" "$vault" personal-2026 personal 'Test <vm@example.invalid>' 0 3y |
+        bash create-key.sh; then false; fi
+    udevadm settle
     cryptsetup open "$vault" checkcancel
     mount /dev/mapper/checkcancel /mnt
     [[ ! -e /mnt/keys/personal-2026 ]]
