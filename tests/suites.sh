@@ -72,3 +72,20 @@ create_key "$uid" 2y 1y custom nistp384 nistp521 none nistp521
 [[ $(curves) == nistp384,nistp521,nistp521 ]]
 if add_subkey "$(primary)" encr 1y hybrid; then exit 1; fi
 if gpg --require-pqc-encryption -r "$(primary)" -e -o "$work/forbidden" "$work/plain"; then exit 1; fi
+
+source scripts/lib/storage.sh
+mkdir "$work/transfer"
+if (write_transition personal recovered "$fp" "$fp" "$work/transfer"); then exit 1; fi
+next=$(primary)
+write_transition personal custom "$fp" "$next" "$work/transfer" <<< TRANSITION
+files=("$work"/transfer/transition.*/transition.txt)
+statement=${files[0]}
+for side in old new; do
+    GNUPGHOME=$work/check-$side/home
+    mkdir -p "$GNUPGHOME"
+    gpg --import "${statement%/*}/$side.asc"
+    gpg --verify "${statement%/*}/$side.sig" "$statement"
+    if [[ $side == old ]]; then
+        if gpg --verify "${statement%/*}/new.sig" "$statement"; then exit 1; fi
+    fi
+done

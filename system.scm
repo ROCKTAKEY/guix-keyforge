@@ -54,5 +54,6 @@
                           ("keyforge/scripts/renew-key.sh" ,(local-file "scripts/renew-key.sh"))
                           ("keyforge/scripts/restore-key.sh" ,(local-file "scripts/restore-key.sh"))
                           ("keyforge/scripts/revoke-subkey.sh" ,(local-file "scripts/revoke-subkey.sh"))
+                          ("keyforge/scripts/transition-key.sh" ,(local-file "scripts/transition-key.sh"))
                           ("keyforge/scripts/verify-backup.sh" ,(local-file "scripts/verify-backup.sh"))))
         %base-services)))

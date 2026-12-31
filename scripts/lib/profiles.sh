@@ -87,3 +87,25 @@ choose_generation() {
     [[ -d $dir && ! -L $dir ]] || return 1
     echo "$dir"
 }
+
+# Stage both signatures on volatile storage before copying to the transfer USB.
+write_transition() (
+    local old=$1 new=$2 from=$3 to=$4 dest=$5 stage side name key out
+    [[ $from != "$to" ]] || { echo 'Identical primary keys.' >&2; return 1; }
+    stage=$(mktemp -d "${work:?}/tmp.XXXXXXXX")
+    printf 'OpenPGP key transition (%s UTC)\nI am replacing primary key %s with primary key %s.\n' \
+        "$(date -u +%F)" "$from" "$to" > "$stage/transition.txt"
+    cat "$stage/transition.txt"
+    confirm TRANSITION
+    for side in old new; do
+        if [[ $side == old ]]; then name=$old; key=$from; else name=$new; key=$to; fi
+        use_profile "$name"
+        [[ $(primary) == "$key" ]] || return 1
+        gpg -a -o "$stage/$side.asc" --export "$key"
+        gpg -u "$key" -o "$stage/$side.sig" -b "$stage/transition.txt"
+        gpg --verify "$stage/$side.sig" "$stage/transition.txt"
+    done
+    out=$(mktemp -d "$dest/transition.XXXXXXXX")
+    cp "$stage"/* "$out/"
+    echo "Verified both signatures. Saved in ${out##*/}"
+)
