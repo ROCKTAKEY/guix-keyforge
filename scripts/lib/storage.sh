@@ -97,20 +97,35 @@ open_volume() {
     printf '%s %s\n' "$dev" "$uuid" > "$record"
 }
 
-finish_action() {
-    local rc=${1:-$?} home path
-    set +e
-    for home in "$work"/tmp.*/home "$work/vault/gnupg"; do
-        if [[ -d $home && ! -L $home ]]; then gpgconf --homedir "$home" --kill all; fi
-    done
-    if [[ ! -L $work/vault/keys ]]; then
-        for path in "$work"/vault/keys/*; do
-            if [[ ! -L $path && -d $path/gnupg && ! -L $path/gnupg ]]; then
-                gpgconf --homedir "$path/gnupg" --kill all
-            fi
-        done
+stop_agent() {
+    if [[ -d $1 && ! -L $1 ]]; then
+        gpgconf --homedir "$1" --kill all
     fi
-    if [[ $rc != 0 && -n ${pending_profile:-} ]]; then finish_profile; fi
+}
+
+finish_action() {
+    local rc=${1:-$?} home path failed=0
+    set +e
+    # Verification homes are disposable even during a long menu session.
+    for home in "$work"/tmp.*/home; do stop_agent "$home" || failed=1; done
+    if [[ -n ${changing_home:-} ]]; then stop_agent "$changing_home" || failed=1; fi
+    if [[ $rc != 0 && -n ${pending_profile:-} ]]; then
+        stop_agent "$pending_profile" || failed=1
+        finish_profile || failed=1
+    fi
+    if [[ ${2:-} != menu ]]; then
+        stop_agent "$work/vault/gnupg" || failed=1
+        if [[ ! -L $work/vault/keys ]]; then
+            for path in "$work"/vault/keys/*; do
+                [[ ! -L $path ]] || continue
+                stop_agent "$path/gnupg" || failed=1
+            done
+        fi
+    fi
+    if (( failed )); then
+        echo 'Agent cleanup incomplete. Quit and check the session before leaving.' >&2
+        return 1
+    fi
     rm -rf -- "$work"/tmp.*
 }
 
@@ -158,7 +173,7 @@ cleanup() {
     trap - EXIT
     set +e
     if [[ -n ${input_tty:-} ]]; then stty "$input_tty"; fi
-    finish_action "$rc"
+    finish_action "$rc" || rc=1
     close_volumes || rc=1
     for ((i=${#mappings[@]}-1; i>=0; i--)); do
         cryptsetup close "${mappings[i]}" || rc=1
@@ -174,7 +189,7 @@ cleanup() {
 start_session() {
     [[ $EUID == 0 ]] || exit 1
     work=$(mktemp -d /run/keyforge.XXXXXXXX)
-    mappings=() pending_profile=
+    mappings=() pending_profile='' changing_home=''
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 1' TERM HUP

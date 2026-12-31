@@ -6,6 +6,7 @@ shellcheck -S warning scripts/*.sh scripts/lib/*.sh tests/*.sh
 bash tests/storage.sh
 bash tests/input.sh
 python3 tests/menu.py
+bash tests/cache.sh
 bash tests/keys.sh
 bash tests/passphrase.sh
 bash tests/profiles.sh

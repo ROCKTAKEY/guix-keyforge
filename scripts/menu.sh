@@ -14,11 +14,11 @@ read_action() {
     printf '%s' "$line"
 }
 
-# Keep only the mounts between actions. Run each script with its own
+# Keep mounts and vault agents between actions. Run each script with its own
 # errexit context and positional arguments, even after a cancellation.
 run_action() (
     set -euo pipefail
-    trap 'finish_action $?' EXIT
+    trap 'finish_action $? menu' EXIT
     trap 'exit 130' INT
     trap 'exit 1' TERM HUP
     local script=$1
@@ -35,7 +35,7 @@ run_action() (
 while :; do
     if [[ -n ${input_tty:-} ]]; then stty "$input_tty"; fi
     echo
-    echo 'Unlocked drives stay open. Quit before unplugging or leaving.'
+    echo 'Drives stay open. Vault passphrases may be cached for 30 min. Quit before leaving.'
     for role in vault backup transfer; do
         if [[ -f ${work:?}/$role.device ]]; then echo "$role: $(cat "$work/$role.device")"; fi
     done

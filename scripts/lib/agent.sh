@@ -6,5 +6,9 @@ agent=$(type -P gpg-agent)
 frontend=$(realpath "$(dirname "${BASH_SOURCE[0]}")/pinentry.sh")
 [[ $agent == /* && -x $frontend ]] && type -P pinentry-tty >/dev/null || { echo 'Missing gpg-agent or pinentry-tty.' >&2; exit 1; }
 gpg() {
-    command gpg --agent-program "$agent|--pinentry-program=$frontend" "$@"
+    local program=$agent
+    if [[ ${0##*/} == menu.sh && ${GNUPGHOME:-} == "${work:?}/vault/"* ]]; then
+        program=$(realpath "$(dirname "${BASH_SOURCE[0]}")/menu-agent.sh") || return 1
+    fi
+    command gpg --agent-program "$program|--pinentry-program=$frontend" "$@"
 }
