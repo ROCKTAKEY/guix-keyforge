@@ -13,6 +13,24 @@ gpg() { command gpg --batch --pinentry-mode loopback --passphrase '' "$@"; }
 source scripts/lib/gpg.sh
 source scripts/lib/profiles.sh
 mkdir "$work/vault" "$work/backup"
+# Cancelling before key generation must not reserve the name or break --all.
+new_profile cancelled
+list_profiles
+[[ ${#profiles[@]} == 0 ]]
+new_profile cancelled
+gpg --with-subkey-fingerprint --list-secret-keys
+gpgconf --kill all
+list_profiles
+[[ ${#profiles[@]} == 0 ]]
+new_profile cancelled
+touch "$GNUPGHOME/.unknown"
+if (new_profile cancelled); then exit 1; fi
+rm "$GNUPGHOME/.unknown"
+mkdir "$GNUPGHOME/private-keys-v1.d"
+if (new_profile cancelled); then exit 1; fi
+rmdir "$GNUPGHOME/private-keys-v1.d"
+mkdir "$work/vault/keys/incomplete"
+new_profile incomplete
 uid='Shared <same@example.invalid>'
 export GNUPGHOME=$work/vault/gnupg
 mkdir "$GNUPGHOME"
@@ -41,9 +59,14 @@ export_key "$work/export" public
 exported=$(gpg --with-colons --show-keys "$work/export/public.asc" |
     gawk -F: '$1=="pub"{want=1} want && $1=="fpr"{print $10;want=0}')
 [[ $exported == "$new" ]]
+# A keybox containing only public certificates must also remain reserved.
+cp "$GNUPGHOME/pubring.kbx" "$work/vault/keys/cancelled/gnupg/pubring.kbx"
+if (new_profile cancelled); then exit 1; fi
+mv "$work/vault/keys/cancelled" "$work/public-only"
 use_profile legacy
 [[ $(inventory) == "$before" ]]
 ln -s "$work/vault" "$work/vault/keys/link"
+if (new_profile link); then exit 1; fi
 if (use_profile link); then exit 1; fi
 rm "$work/vault/keys/link"
 

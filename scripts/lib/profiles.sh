@@ -5,13 +5,39 @@ valid_name() {
     [[ $1 != legacy && $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$ ]]
 }
 
+# Older versions listed even empty homes, creating an empty keybox and trustdb.
+# Refuse unknown files, agent material and symlinks even if gpg -K shows nothing.
+unused_profile() (
+    local dir=$1 home=$1/gnupg keys file
+    local -a entries
+    shopt -s dotglob nullglob
+    [[ -d $dir && ! -L $dir && -r $dir && -x $dir ]] || return 1
+    entries=("$dir"/*)
+    (( ${#entries[@]} )) || return 0
+    [[ ${#entries[@]} == 1 && -d $home && ! -L $home && -r $home && -x $home ]] || return 1
+    entries=("$home"/*)
+    (( ${#entries[@]} )) || return 0
+    [[ ${#entries[@]} == 2 ]] || return 1
+    for file in "$home/pubring.kbx" "$home/trustdb.gpg"; do
+        [[ -f $file && ! -L $file ]] || return 1
+    done
+    keys=$(gpg --homedir "$home" --no-options --no-autostart --with-colons --list-keys) || return 1
+    [[ $keys != *pub:* ]]
+)
+
 new_profile() {
     local root=${work:?}/vault/keys
     valid_name "$1" || { echo "Invalid or reserved name." >&2; return 1; }
     [[ ! -L $root ]] || return 1
     mkdir -p "$root" || return 1
-    mkdir "$root/$1" || return 1
-    mkdir "$root/$1/gnupg" || return 1
+    if [[ -e $root/$1 || -L $root/$1 ]]; then
+        unused_profile "$root/$1" || {
+            echo "Profile already contains data. Check the key list or choose another name." >&2
+            return 1
+        }
+        echo "Reusing empty profile: $1"
+    fi
+    mkdir -p "$root/$1/gnupg" || return 1
     export GNUPGHOME=$root/$1/gnupg
 }
 
@@ -37,6 +63,7 @@ list_profiles() {
     fi
     for dir in "$work"/vault/keys/*; do
         [[ -e $dir || -L $dir ]] || continue
+        if unused_profile "$dir"; then continue; fi
         profiles+=("${dir##*/}")
     done
     for name in "${profiles[@]}"; do
