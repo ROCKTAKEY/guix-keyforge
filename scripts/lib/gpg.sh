@@ -66,7 +66,17 @@ create_key() {
     done
     algo=$(algorithm "${choices[0]}" cert) || return 1
     [[ -z $(inventory) ]] || return 1
-    gpg --quick-generate-key "$1" "$algo" cert "$2" || return 1
+    until gpg --quick-generate-key "$1" "$algo" cert "$2"; do
+        # Never replay an operation that might already have created a key.
+        [[ -t 0 && -n ${GNUPGHOME:-} ]] || return 1
+        if compgen -G "$GNUPGHOME/private-keys-v1.d/*" >/dev/null ||
+           compgen -G "$GNUPGHOME/openpgp-revocs.d/*" >/dev/null; then return 1; fi
+        local existing
+        existing=$(gpg --with-colons --list-keys) || return 1
+        [[ $existing != *pub:* ]] || return 1
+        echo 'Primary key creation failed. Retry with the same settings?' >&2
+        confirm RETRY
+    done
     key=$(primary) || return 1
     for i in 1 2 3; do
         use=${uses[i]}

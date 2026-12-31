@@ -5,8 +5,25 @@ eligible() {
 
 confirm() {
     local answer
-    read -r -p "Type $1 to continue: " answer
-    [[ $answer == "$1" ]] || { echo "Cancelled." >&2; exit 1; }
+    while :; do
+        read -r -p "Type $1 to continue (Enter to cancel): " answer || exit 1
+        [[ $answer == "$1" ]] && return 0
+        [[ -t 0 && -n $answer ]] || { echo "Cancelled." >&2; exit 1; }
+        echo "Confirmation did not match." >&2
+    done
+}
+
+# Keep passphrase input entirely inside cryptsetup. Recheck the selected
+# volume on each attempt, and never repeat formatting or mounting.
+unlock_volume() {
+    local dev=$1 name=$2 uuid=$3 rc
+    while :; do
+        [[ -n $uuid && $(cryptsetup luksUUID "$dev") == "$uuid" ]] || return 1
+        cryptsetup open "$dev" "$name" --tries 1 --timeout 0 && return 0
+        rc=$?
+        [[ $rc == 2 && -t 0 ]] || return "$rc"
+        echo "Unlock failed. Retry the passphrase or press Ctrl+C to cancel." >&2
+    done
 }
 
 open_volume() {
@@ -28,7 +45,10 @@ open_volume() {
     fi
     if [[ -z $dev ]]; then
         lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
-        read -r -p "$role USB (whole LUKS disk, e.g. /dev/sdb): " dev
+        local -a disks=()
+        mapfile -t disks < <(lsblk -dnro PATH,TRAN,TYPE,FSTYPE,RO |
+            gawk '$2=="usb" && $3=="disk" && $4=="crypto_LUKS" && $5=="0" {print $1}')
+        prompt dev "$role USB (whole LUKS disk, e.g. /dev/sdb): " "${disks[@]}"
     fi
     [[ -b $dev ]] || return 1
     dev=$(realpath -e "$dev")
@@ -51,7 +71,7 @@ open_volume() {
     confirm "$dev"
     [[ $(cryptsetup luksUUID "$dev") == "$uuid" ]]
     mkdir "$path"
-    if ! cryptsetup open "$dev" "$name"; then
+    if ! unlock_volume "$dev" "$name" "$uuid"; then
         rmdir "$path"
         return 1
     fi
@@ -119,6 +139,7 @@ cleanup() {
     trap '' INT
     trap - EXIT
     set +e
+    if [[ -n ${input_tty:-} ]]; then stty "$input_tty"; fi
     finish_action "$rc"
     close_volumes || rc=1
     for ((i=${#mappings[@]}-1; i>=0; i--)); do

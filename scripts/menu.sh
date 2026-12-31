@@ -2,12 +2,25 @@
 set -euo pipefail
 source "$(dirname "$0")/lib/session.sh"
 
+# Only the child reading a line or running an action exits on Ctrl+C.
+trap ':' INT
+read_action() {
+    trap 'exit 130' INT
+    local line
+    # Read by complete_field inside Readline.
+    # shellcheck disable=SC2034
+    local -a candidates=(list create export add renew revoke passphrase backup all verify restore transition quit)
+    read -e -r -t 1800 -p 'Action (30 min timeout, Tab for choices): ' line || return $?
+    printf '%s' "$line"
+}
+
 # Keep only the mounts between actions. Run each script with its own
 # errexit context and positional arguments, even after a cancellation.
 run_action() (
     set -euo pipefail
     trap 'finish_action $?' EXIT
-    trap 'exit 1' INT TERM HUP
+    trap 'exit 130' INT
+    trap 'exit 1' TERM HUP
     local script=$1
     shift
     if [[ $script == list ]]; then
@@ -20,6 +33,7 @@ run_action() (
 )
 
 while :; do
+    if [[ -n ${input_tty:-} ]]; then stty "$input_tty"; fi
     echo
     echo 'Unlocked drives stay open. Quit before unplugging or leaving.'
     for role in vault backup transfer; do
@@ -27,7 +41,13 @@ while :; do
     done
     echo 'list   create   export   add   renew   revoke   passphrase'
     echo 'backup   all (back up all)   verify   restore   transition   quit'
-    read -r -t 300 -p 'Action (5 min idle timeout here): ' action || break
+    rc=0
+    action=$(read_action) || rc=$?
+    case $rc in
+        0) ;;
+        130) echo; continue ;;
+        *) break ;;
+    esac
     case $action in
         quit|q) break ;;
         list) args=(list) ;;
@@ -38,10 +58,15 @@ while :; do
         passphrase) args=(change-passphrase.sh) ;;
         *) echo 'Unknown action.' >&2; continue ;;
     esac
+    if [[ -t 0 ]]; then history -s "$action"; fi
     set +e
     run_action "${args[@]}"
     rc=$?
     set -e
-    if (( rc )); then echo 'Action cancelled or failed. Check the messages above.' >&2; fi
+    case $rc in
+        0) ;;
+        130) echo 'Action cancelled. Returning to menu.' ;;
+        *) echo 'Action cancelled or failed. Check the messages above.' >&2 ;;
+    esac
 done
 echo 'Closing drives...'

@@ -108,6 +108,7 @@ if [[ $phase == original ]]; then
         paths=(/run/keyforge.*/vault)
         cd "${paths[0]}"
         kill -INT "$(cat /run/menu.pid)"
+        printf '%s\n' list quit >&8
         for _ in {1..300}; do grep -q 'DO NOT UNPLUG' /run/interrupted && break; sleep .1; done
         kill -INT "$(cat /run/menu.pid)"
         cd /
@@ -117,7 +118,8 @@ if [[ $phase == original ]]; then
     bash -c 'echo $$ >/run/menu.pid; exec bash menu.sh' <&8 >/run/interrupted 2>&1 || result=$?
     exec 8>&-
     cat /run/interrupted
-    [[ $result == 130 ]]
+    [[ $result == 0 ]]
+    grep -q "^Using open vault:" /run/interrupted
     wait "$holder"
     grep -q 'DO NOT UNPLUG' /run/interrupted
     if compgen -G '/dev/mapper/keyforge-*' || compgen -G '/run/keyforge.*'; then false; fi

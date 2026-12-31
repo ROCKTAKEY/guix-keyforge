@@ -2,14 +2,12 @@
 set -euo pipefail
 umask 077
 source "$(dirname "$0")/lib/storage.sh"
+source "$(dirname "$0")/lib/input.sh"
 start_session
+init_input
 
 echo 'Prepare ONE data USB. Disconnect unrelated drives. NEVER select the boot USB.'
-read -r -p 'Role (vault / backup / transfer): ' role
-case $role in
-    vault|backup|transfer) ;;
-    *) echo 'Invalid role.' >&2; exit 1 ;;
-esac
+prompt role 'Role (vault / backup / transfer): ' vault backup transfer
 udevadm settle
 lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 read -r -p 'Whole USB disk path: ' input
@@ -19,9 +17,9 @@ seq=$(inspect_target "$dev") || {
     exit 1
 }
 lsblk -o PATH,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS "$dev"
-echo "WARNING: ALL DATA on $dev will be lost. New role: $role."
+echo "WARNING: ALL DATA on $dev will be lost. New role: ${role:?}."
 confirm "$dev"
-confirm "ERASE $role"
+confirm "ERASE ${role:?}"
 udevadm settle
 [[ $(inspect_target "$dev") == "$seq" ]] || { echo 'Device changed. Aborting.' >&2; exit 1; }
 
@@ -33,7 +31,7 @@ udevadm settle
 cryptsetup isLuks --type luks2 "$dev"
 uuid=$(cryptsetup luksUUID "$dev")
 echo "LUKS2 created. Unlock it to create ext4. UUID: $uuid"
-cryptsetup open "$dev" "$name"
+unlock_volume "$dev" "$name" "$uuid"
 mappings+=("$name")
 mkfs.ext4 -q -L "$label" "/dev/mapper/$name"
 udevadm settle

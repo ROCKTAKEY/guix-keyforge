@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 base=$(dirname "$0")
+source "$base/lib/input.sh"
 source "$base/lib/storage.sh"
 source "$base/lib/agent.sh"
 source "$base/lib/gpg.sh"
@@ -13,15 +14,19 @@ vault() {
     open_volume vault
     list_profiles
     if [[ ${1:-} == new ]]; then
-        read -r -p 'New key name (1-32 ASCII letters/digits, _ or -, start with letter/digit): ' name
-        if [[ ! -e $work/vault/keys/$name ]]; then fresh=yes; fi
-        new_profile "$name"
+        while :; do
+            prompt name 'New key name (1-32 ASCII letters/digits, _ or -, start with letter/digit): '
+            fresh=no
+            if [[ ! -e $work/vault/keys/$name ]]; then fresh=yes; fi
+            if new_profile "$name"; then break; fi
+            [[ -t 0 ]] || exit 1
+        done
         # Used by finish_action in storage.sh.
         # shellcheck disable=SC2034
         if [[ $fresh == yes ]]; then pending_profile=$GNUPGHOME; fi
     else
         (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
-        read -r -p 'Key name: ' name
+        prompt name 'Key name: ' "${profiles[@]}"
         use_profile "$name"
         fp=$(primary)
         echo "$name: $fp"
@@ -31,7 +36,7 @@ vault() {
 
 transfer() {
     local mode out
-    read -r -p 'Export public / daily (secret subkeys!) / ssh / skip: ' mode
+    prompt mode 'Export public / daily (secret subkeys!) / ssh / skip: ' public daily ssh skip
     [[ $mode != skip ]] || return 0
     open_volume transfer
     out=$(mktemp -d "${work:?}/transfer/export.XXXXXXXX")
@@ -41,6 +46,7 @@ transfer() {
 # A menu action is sourced in a subshell of the session owner.
 if [[ ${BASH_SOURCE[1]} == "$0" ]]; then
     start_session
+    init_input
 elif [[ ${0##*/} != menu.sh || -z ${work:-} ]] || (( ! BASH_SUBSHELL )); then
     echo 'Run this script with bash.' >&2
     return 1
@@ -55,7 +61,8 @@ select_backup() {
     local name
     open_volume backup
     ls -1 "$work/backup"
-    read -r -p 'Backup directory name: ' name
+    local -a dirs=("$work"/backup/*)
+    prompt name 'Backup directory name: ' "${dirs[@]##*/}"
     generation=$(choose_generation "$work/backup" "$name")
     name=${generation##*/}
     verify_backup "$generation" "${name%%-*}"
