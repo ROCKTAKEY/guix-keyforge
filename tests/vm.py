@@ -51,7 +51,7 @@ def boot(directory, iso, phase, passphrase):
                 tty.setblocking(False)
                 pending = b""
                 prompts = repeats = 0
-                waited = False
+                waited = wrong_unlock = False
                 sock.connect(str(monitor))
                 retry = time.monotonic() + 15
                 while time.monotonic() < deadline and vm.poll() is None:
@@ -73,6 +73,11 @@ def boot(directory, iso, phase, passphrase):
                             # Exercise the previous 60-second pinentry-tty cutoff.
                             time.sleep(65)
                             waited = True
+                        elif (phase == "original" and not repeat and not wrong_unlock
+                              and b"Restored " in serial.read_bytes()):
+                            # Fail the first use of a restored secret key during verification.
+                            reply += b"x"
+                            wrong_unlock = True
                         tty.sendall(b"\x04" if cancel else reply + b"\n")
                         pending = b""
                     output = serial.read_text(errors="replace")
@@ -82,7 +87,7 @@ def boot(directory, iso, phase, passphrase):
                         print(output, flush=True)
                         if "PASS" not in output.splitlines():
                             raise RuntimeError(phase)
-                        if prompts < 2 or (phase == "original" and (repeats < 2 or not waited)):
+                        if prompts < 2 or (phase == "original" and (repeats < 2 or not waited or not wrong_unlock)):
                             raise RuntimeError("Expected real pinentry prompts")
                         return
                     if "START" not in output and time.monotonic() > retry:

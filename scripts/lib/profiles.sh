@@ -129,7 +129,7 @@ write_transition() (
         use_profile "$name"
         [[ $(primary) == "$key" ]] || return 1
         gpg -a -o "$stage/$side.asc" --export "$key"
-        gpg -u "$key" -o "$stage/$side.sig" -b "$stage/transition.txt"
+        protected_gpg "$stage/$side.sig" "" -u "$key" -b "$stage/transition.txt"
         gpg --verify "$stage/$side.sig" "$stage/transition.txt"
     done
     out=$(mktemp -d "$dest/transition.XXXXXXXX")

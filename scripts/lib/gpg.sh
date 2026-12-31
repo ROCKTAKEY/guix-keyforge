@@ -34,6 +34,59 @@ encryption_kind() {
         END {if (pq && classic) exit 1; if (pq) print "hybrid"; else if (classic) print "classic"}'
 }
 
+# GnuPG reports the source in the upper bits of a libgpg-error code.
+# Retry only GPG_ERR_BAD_PASSPHRASE (11), never cancellation or I/O errors.
+bad_passphrase() {
+    gawk '
+        $1=="[GNUPG:]" && $2=="BAD_PASSPHRASE" {bad=1}
+        $1=="[GNUPG:]" && ($2=="ERROR" || $2=="FAILURE") && $3!="gpg-exit" {
+            if ($4~/^[0-9]+$/ && $4%65536==11) bad=1
+            else other=1
+        }
+        END {exit !(bad && !other)}' <<< "$1"
+}
+
+# A retry must not apply a partial key edit twice. Include private key files
+# because changing a passphrase need not change the public inventory.
+key_state() (
+    shopt -s nullglob
+    stat -c '%n %i %s %y %z' "$GNUPGHOME"/pubring.kbx "$GNUPGHOME"/private-keys-v1.d/*.key
+)
+
+# Capture only machine status. Key data goes straight to a fresh output file.
+# A failed export may include some, but not all, secret subkeys.
+protected_gpg() (
+    local dest=$1 commands=$2 tmp=/dev/null before='' status rc
+    shift 2
+    if [[ $dest ]]; then
+        [[ ! -e $dest && ! -L $dest ]] || exit 1
+        tmp=$(mktemp "$dest.pending.XXXXXXXX") || exit 1
+        trap 'rm -f -- "$tmp"' EXIT
+        set -- --output - "$@"
+    else
+        before=$(key_state) || exit 1
+    fi
+    while :; do
+        rc=0
+        status=$(gpg --status-fd 3 "$@" 3>&1 >"$tmp" 4<<< "$commands") || rc=$?
+        if ! bad_passphrase "$status"; then
+            (( rc == 0 )) || exit "$rc"
+            [[ $status != *'[GNUPG:] ERROR '* && $status != *'[GNUPG:] FAILURE '* ]] || exit 1
+            if [[ $dest ]]; then
+                [[ -s $tmp ]] || exit 1
+                mv -T "$tmp" "$dest" || exit 1
+            fi
+            exit 0
+        fi
+        [[ -n ${frontend:-} ]] || exit 1
+        if [[ ! $dest && $(key_state) != "$before" ]]; then
+            echo 'Key files changed. Check the key before retrying.' >&2
+            exit 1
+        fi
+        echo 'Incorrect passphrase. Try again in pinentry (Ctrl+C to cancel).' >&2
+    done
+)
+
 add_subkey() {
     local algo kind
     [[ $2 != cert ]] || return 1
@@ -47,7 +100,7 @@ add_subkey() {
             return 1
         fi
     fi
-    gpg --quick-add-key "$1" "$algo" "$2" "$3"
+    protected_gpg "" "" --quick-add-key "$1" "$algo" "$2" "$3"
 }
 
 create_key() {
@@ -93,7 +146,7 @@ export_key() {
         public|daily)
             gpg --armor --output "$1/public.asc" --export "$key"
             if [[ $2 == daily ]]; then
-                gpg --armor --output "$1/daily.asc" --export-secret-subkeys "$key"
+                protected_gpg "$1/daily.asc" "" --armor --export-secret-subkeys "$key"
             fi ;;
         ssh) gpg --export-ssh-key "$key" > "$1/id.pub" ;;
         *) return 1 ;;
@@ -132,14 +185,15 @@ verify_backup() (
     caps=$(gpg --with-colons --list-keys | gawk -F: '$1=="pub"{print $12}')
     echo keyforge > "$tmp/plain"
     if [[ $caps == *S* ]]; then
-        gpg -u "$key" -o "$tmp/sig" -b "$tmp/plain"
+        protected_gpg "$tmp/sig" "" -u "$key" -b "$tmp/plain"
         gpg --verify "$tmp/sig" "$tmp/plain"
     fi
     if [[ $caps == *E* ]]; then
         kind=$(encryption_kind "$key")
         if [[ $kind == hybrid ]]; then flags+=(--require-pqc-encryption); fi
         gpg "${flags[@]}" --trust-model always -r "$key" -o "$tmp/message" -e "$tmp/plain"
-        gpg -d "$tmp/message" | cmp - "$tmp/plain"
+        protected_gpg "$tmp/decrypted" "" -d "$tmp/message"
+        cmp "$tmp/decrypted" "$tmp/plain"
     else
         echo "No active encryption key. Round trip skipped." >&2
     fi
@@ -161,7 +215,7 @@ save_backup() {
     inventory > "$stage/inventory"
     gawk '$3!="+" {exit 1}' "$stage/inventory"
     gpg -o "$stage/public.gpg" --export "$key"
-    gpg -o "$stage/secret.gpg" --export-options backup --export-secret-keys "$key"
+    protected_gpg "$stage/secret.gpg" "" --export-options backup --export-secret-keys "$key"
     cp "$GNUPGHOME/openpgp-revocs.d/$key.rev" "$stage/revoke.rev"
     (cd "$stage" || exit; sha256sum inventory public.gpg secret.gpg revoke.rev > SHA256SUMS)
     verify_backup "$stage"
@@ -179,11 +233,11 @@ renew() {
     local key=$1 expiry=$2 target
     shift 2
     if [[ $# == 1 && $1 == "$key" ]]; then
-        gpg --quick-set-expire "$key" "$expiry"
+        protected_gpg "" "" --quick-set-expire "$key" "$expiry"
     else
         (( $# > 0 ))
         for target; do subkey_index "$target" >/dev/null; done
-        gpg --quick-set-expire "$key" "$expiry" "$@"
+        protected_gpg "" "" --quick-set-expire "$key" "$expiry" "$@"
     fi
 }
 
@@ -192,7 +246,8 @@ revoke() {
     index=$(subkey_index "$2")
     [[ $3 =~ ^[0123]$ ]]
     # GnuPG has no --quick-revoke-subkey. Only feed the edit dialogue, never PINs.
-    printf 'key %s\nrevkey\ny\n%s\n\ny\nsave\n' "$index" "$3" |
-        gpg --batch --command-fd 0 --edit-key "$1"
+    local commands
+    printf -v commands 'key %s\nrevkey\ny\n%s\n\ny\nsave' "$index" "$3"
+    protected_gpg "" "$commands" --batch --command-fd 4 --edit-key "$1"
     inventory | grep "^$2 .* revoked$" >/dev/null
 }
