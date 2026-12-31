@@ -128,7 +128,7 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 
 - Correct the clock with `date -u -s 'YYYY-MM-DD HH:MM:SS'` if needed. Prompts are in English and assume a US keyboard.
 - Open `less /etc/keyforge/README.md` or `less /etc/keyforge/README.ja.md` for the offline guides.
-- Use trusted drives. Match the capacity, serial number and UUID against your records before retyping the device path. Leave drives connected during operations.
+- Use trusted drives. Match the capacity, serial number and UUID against your records before selecting the drive by number. Leave drives connected during operations.
 
 > **Passphrases**
 > Enter them only at pinentry or cryptsetup prompts. Avoid screen recording and shell tracing. Keep an independent record of LUKS and key passphrases in case you lose a drive.
@@ -143,6 +143,8 @@ Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `cr
 
 | Task | Input |
 |---|---|
+| Inspect drives | Enter `lsblk` to see devices, serials, UUIDs and mount points without unlocking anything. |
+| Select an item | Enter the displayed number for a USB drive, profile, backup generation or export type. Press Enter when only one choice is available or to skip export. |
 | Complete a choice | Press Tab to complete commands, existing profile names and algorithms. Multiple matches appear as a list. Try `cr` followed by Tab for `create`. |
 | Recall a choice | Use ↑ and ↓ for menu commands and choices from the current action. History stays in memory. Passphrases and confirmation responses are excluded. |
 | Correct a field | Ctrl+U clears text to the left of the cursor. An invalid preset or algorithm prompts you again immediately. |
@@ -229,8 +231,8 @@ underscores, starting with a letter or digit. Each primary gets its own
 `keys/NAME/gnupg`. The reserved name `legacy` selects the original top-level
 `gnupg` directory without moving it.
 
-For existing keys, enter a profile name from the list. Compare the complete
-primary fingerprint with your independent record before confirming. Two keys
+For existing keys, check the displayed primary fingerprint against your records
+and select the profile by number. You never need to retype a fingerprint. Two keys
 can have the same name and email address (UID). A UID alone cannot prove identity.
 
 <a id="export"></a>
@@ -312,7 +314,9 @@ ssh-add -L
 | Test a backup | `bash verify-backup.sh` | Temporary restore and checks succeed |
 | Recover to a vault | `bash restore-key.sh` | Restored keys listed |
 
-For a combined backup, review the list and type `ALL`. The `all-…` directory appears only after every profile passes verification. Automatic backups after creation or updates cover only the selected profile. Run the combined backup again to capture all current profiles.
+Use `all` to back up every profile in the vault. The `all-…` directory appears only after every profile passes verification. Automatic backups after creation or updates cover only the selected profile. Run the combined backup again to capture all current profiles.
+
+If GnuPG reports an incorrect passphrase during export or verification, enter it again in pinentry. Only the failed step is retried. An incomplete export is discarded. If a key edit has already changed files, check the key with `list` before continuing.
 
 **Keep the entire backup private.** Directories starting with `.pending.` are unverified. Checksums detect corruption.
 
@@ -346,7 +350,7 @@ For a combined backup, review the list and type `ALL`. The `all-…` directory a
 ### Verify without the vault
 
 1. Leave the vault disconnected, attach the backup drive and run `bash verify-backup.sh`.
-2. Check the UTC timestamp and enter the generation directory name. For an `all-…` set, select one profile inside it. Earlier single-key backups also work.
+2. Check the UTC timestamp and select the generation by number. For an `all-…` set, select one profile inside it. Earlier single-key backups also work.
 3. Compare the temporarily restored primary fingerprint with your records. Stop on any failure or mismatch.
 
 The revocation certificate is applied only to a disposable keyring. `Round trip skipped` means no encryption key was active. Signing is tested separately.
@@ -370,7 +374,7 @@ Restoring does not revoke lost keys. Address suspected [subkey compromise](#comp
 
 ### Extend an expiry date
 
-Run `bash renew-key.sh`. Enter one primary fingerprint or a space-separated list of subkey fingerprints, then specify the validity period from now. Renew an expired primary first.
+Run `bash renew-key.sh`. Choose the primary by number or enter space-separated subkey numbers, then specify the validity period from now. Renew an expired primary first.
 
 <a id="rotate"></a>
 
@@ -388,7 +392,7 @@ Run `bash renew-key.sh`. Enter one primary fingerprint or a space-separated list
 
 ### Respond to a compromised subkey
 
-> **Revocation is permanent.** Do not wait for a replacement. Run `bash revoke-subkey.sh`, supply the compromised subkey fingerprint, select reason `2`, check the target and type `REVOKE`.
+> **Revocation is permanent.** Do not wait for a replacement. Run `bash revoke-subkey.sh`, select the compromised subkey by number, select reason `2`, check the target and type `REVOKE`.
 
 Redistribute the updated public key. For SSH authentication, also remove the compromised key from the server’s `authorized_keys`.
 
@@ -396,7 +400,7 @@ Redistribute the updated public key. For SSH authentication, also remove the com
 
 ### Plan a primary key transition
 
-While the old key is valid and secure, create the replacement and verify both backups. Connect the vault and transfer drives in the live system. Run `bash transition-key.sh`, check both primary fingerprints and the direction of the statement, then type `TRANSITION`. For a compromise, follow the revocation procedure instead.
+While the old key is valid and secure, create the replacement and verify both backups. Connect the vault and transfer drives in the live system. Run `bash transition-key.sh`, check both primary fingerprints and the direction of the statement, then enter `y`. For a compromise, follow the revocation procedure instead.
 
 Distribute the five files in `transition.*` on the transfer drive. Recipients should independently check both fingerprints and verify both signatures. Update Git and SSH settings. Retain old secret keys offline for historical decryption.
 
