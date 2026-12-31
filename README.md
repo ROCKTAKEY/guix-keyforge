@@ -139,6 +139,8 @@ Key operations use the live system’s `pinentry-tty`. If an older image reporte
 
 Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. Use `lsblk` to check connected drives. Choose each drive by number, or press Enter for the only candidate. The menu reuses the open drive until you quit.
 
+Open the vault first. When you select a backup drive in the same menu, Keyforge tries the vault’s LUKS passphrase once. If the passphrases differ or the cache has expired, enter the backup passphrase at the prompt. A separate agent holds the vault passphrase in memory for up to 30 minutes and discards it after the attempt or when you quit. Transfer drives, initialization and standalone scripts do not use this cache. Existing USB passphrases are unchanged.
+
 For each vault profile, `gpg-agent` can reuse a passphrase for up to 30 minutes from when it was cached. Repeated use does not extend that limit. The scripts never save passphrases to disk. Expect separate prompts for different keys, secret key exports and independent restore checks. The menu stops vault agents when you quit or the action prompt times out. Changing a passphrase clears the affected agent before backup.
 
 **Keep drives connected and type `quit` before leaving.** See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
@@ -153,7 +155,7 @@ For each vault profile, `gpg-agent` can reuse a passphrase for up to 30 minutes 
 | Cancel | Ctrl+C cancels the current line or action and returns to the menu. Drives stay open. Completed writes are preserved. |
 | End the session | Enter `quit` to close the drives. The 30-minute timeout applies only at the `Action` prompt. It pauses during commands and passphrase entry. |
 
-GnuPG allows 30 minutes for passphrase entry. If the confirmation differs, enter the passphrase again at the prompt. LUKS unlock has no input timeout and prompts again after a wrong passphrase. If primary key generation fails before any key is stored, enter `RETRY` when prompted to reuse the same settings. Check `list` if a partial key remains.
+The pinentry prompt allows 30 minutes for GPG passphrases and for the `LUKS vault` prompt in the menu. Direct cryptsetup unlock prompts have no input timeout. If you mistype a passphrase, enter it again at the prompt. If primary key generation fails before any key is stored, enter `RETRY` when prompted to reuse the same settings. Check `list` if a partial key remains.
 
 Cancelling creation removes a newly created empty profile directory. Keys or unexpected files are retained on the vault. Use `list` to check the result.
 
