@@ -42,7 +42,7 @@ def boot(directory, iso, phase, passphrase):
                  "-device", f"usb-storage,drive={name},serial={name}"]
     with subprocess.Popen(args) as vm:
         try:
-            deadline = time.monotonic() + 600
+            deadline = time.monotonic() + 1000
             while (not monitor.exists() or not terminal.exists()) and vm.poll() is None and time.monotonic() < deadline:
                 time.sleep(.2)
             with socket.socket(socket.AF_UNIX) as sock, socket.socket(socket.AF_UNIX) as tty:
@@ -51,6 +51,7 @@ def boot(directory, iso, phase, passphrase):
                 tty.setblocking(False)
                 pending = b""
                 prompts = repeats = 0
+                waited = False
                 sock.connect(str(monitor))
                 retry = time.monotonic() + 15
                 while time.monotonic() < deadline and vm.poll() is None:
@@ -64,7 +65,15 @@ def boot(directory, iso, phase, passphrase):
                         prompts += 1
                         cancel = phase == "original" and prompts == 1
                         print(phase, "pinentry", prompts, "cancel" if cancel else "reply", flush=True)
-                        tty.sendall(b"\x04" if cancel else passphrase + b"\n")
+                        # Mismatch the first repeat. The same wizard must recover.
+                        reply = passphrase
+                        if phase == "original" and repeat and repeats == 1:
+                            reply += b"x"
+                        elif phase == "original" and not repeat and repeats == 1 and not waited:
+                            # Exercise the previous 60-second pinentry-tty cutoff.
+                            time.sleep(65)
+                            waited = True
+                        tty.sendall(b"\x04" if cancel else reply + b"\n")
                         pending = b""
                     output = serial.read_text(errors="replace")
                     if "PASS" in output.splitlines() or "FAIL at " in output:
@@ -73,7 +82,7 @@ def boot(directory, iso, phase, passphrase):
                         print(output, flush=True)
                         if "PASS" not in output.splitlines():
                             raise RuntimeError(phase)
-                        if prompts < 2 or (phase == "original" and not repeats):
+                        if prompts < 2 or (phase == "original" and (repeats < 2 or not waited)):
                             raise RuntimeError("Expected real pinentry prompts")
                         return
                     if "START" not in output and time.monotonic() > retry:

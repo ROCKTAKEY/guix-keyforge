@@ -50,6 +50,7 @@
                           ("keyforge/scripts/lib/agent.sh" ,(local-file "scripts/lib/agent.sh"))
                           ("keyforge/scripts/lib/gpg.sh" ,(local-file "scripts/lib/gpg.sh"))
                           ("keyforge/scripts/lib/profiles.sh" ,(local-file "scripts/lib/profiles.sh"))
+                          ("keyforge/scripts/lib/pinentry.sh" ,(local-file "scripts/lib/pinentry.sh" #:recursive? #t))
                           ("keyforge/scripts/lib/session.sh" ,(local-file "scripts/lib/session.sh"))
                           ("keyforge/scripts/lib/storage.sh" ,(local-file "scripts/lib/storage.sh"))
                           ("keyforge/scripts/menu.sh" ,(local-file "scripts/menu.sh"))
