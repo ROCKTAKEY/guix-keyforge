@@ -98,7 +98,7 @@ if [[ $phase == original ]]; then
 $vault
 $vault
 personal-2026
-curve25519
+personal
 Test <vm@example.invalid>
 0
 3y
@@ -143,7 +143,7 @@ if [[ $phase == original ]]; then
     gpg --import /mnt/export.*/daily.asc
     echo example > /mnt/plain
     gpg -o /mnt/sig -b /mnt/plain
-    gpg --trust-model always -r vm@example.invalid -o /mnt/cipher -e /mnt/plain
+    gpg --require-pqc-encryption --trust-model always -r vm@example.invalid -o /mnt/cipher -e /mnt/plain
     source lib/gpg.sh
     fp=$(primary)
     sign=$(inventory | gawk '$2=="s"{print $1}')
@@ -172,11 +172,11 @@ if [[ $phase == original ]]; then
         udevadm settle
     }
     # Give two different primary keys the same UID before selecting the old one.
-    printf '%s\n' "$vault" "$vault" personal-2030 ed25519 'Test <vm@example.invalid>' \
+    printf '%s\n' "$vault" "$vault" personal-2030 guix 'Test <vm@example.invalid>' \
         0 3y "$backup" "$backup" skip | bash create-key.sh
     udevadm settle
     update renew-key.sh "$sign" 3y
-    update add-subkey.sh curve25519 encr 3y
+    update add-subkey.sh hybrid encr 3y
     update revoke-subkey.sh "$enc" 3 REVOKE
     printf '%s\n' "$vault" "$vault" "$backup" "$backup" ALL | bash backup-key.sh --all
 fi

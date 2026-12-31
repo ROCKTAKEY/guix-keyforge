@@ -7,3 +7,4 @@ bash tests/storage.sh
 bash tests/keys.sh
 bash tests/passphrase.sh
 bash tests/profiles.sh
+bash tests/suites.sh

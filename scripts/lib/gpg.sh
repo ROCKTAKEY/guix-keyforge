@@ -17,28 +17,62 @@ primary() {
 algorithm() {
     local preset=$1
     if [[ $preset == ed25519 ]]; then preset=curve25519; fi
+    case $2 in cert|sign|auth|encr) ;; *) return 1 ;; esac
     case "$preset/$2" in
-        curve25519/cert|curve25519/sign|curve25519/auth) echo ed25519 ;;
         curve25519/encr) echo cv25519 ;;
-        rsa4096/cert|rsa4096/sign|rsa4096/auth|rsa4096/encr) echo rsa4096 ;;
-        *) echo "Unknown preset or purpose." >&2; return 1 ;;
+        curve25519/*) echo ed25519 ;;
+        nistp384/*|nistp521/*|rsa4096/*) echo "$preset" ;;
+        hybrid/encr) echo ky1024_nistp521 ;;
+        *) echo "Unknown algorithm or purpose." >&2; return 1 ;;
     esac
 }
 
+# Include expired and revoked E keys: renewal must never enable a fallback.
+encryption_kind() {
+    gpg --with-colons --list-keys "$1" | gawk -F: '
+        $1=="sub" && $12~/e/ {if ($4==8) pq=1; else classic=1}
+        END {if (pq && classic) exit 1; if (pq) print "hybrid"; else if (classic) print "classic"}'
+}
+
 add_subkey() {
-    local algo
+    local algo kind
     [[ $2 != cert ]] || return 1
     algo=$(algorithm "${4:-curve25519}" "$2") || return 1
+    if [[ $2 == encr ]]; then
+        kind=$(encryption_kind "$1") || return 1
+        if [[ $kind == hybrid && $algo != ky1024_nistp521 ||
+              $kind == classic && $algo == ky1024_nistp521 ]]; then
+            echo "Use a separate primary for a different encryption mode." >&2
+            return 1
+        fi
+    fi
     gpg --quick-add-key "$1" "$algo" "$2" "$3"
 }
 
 create_key() {
-    local key use algo suite=${4:-curve25519}
-    algo=$(algorithm "$suite" cert) || return 1
+    local key use algo suite=${4:-curve25519} i
+    local -a uses=(cert sign auth encr) choices
+    case $suite in
+        guix) choices=(rsa4096 rsa4096 none none) ;;
+        personal) choices=(nistp521 nistp521 nistp521 hybrid) ;;
+        custom) [[ $# == 8 ]] || return 1; choices=("${@:5}") ;;
+        *) choices=("$suite" "$suite" "$suite" "$suite") ;;
+    esac
+    # Validate the complete selection before creating any key material.
+    for i in "${!uses[@]}"; do
+        if [[ $i != 0 && ${choices[i]} == none ]]; then continue; fi
+        algorithm "${choices[i]}" "${uses[i]}" >/dev/null || return 1
+    done
+    algo=$(algorithm "${choices[0]}" cert) || return 1
     [[ -z $(inventory) ]] || return 1
-    gpg --quick-generate-key "$1" "$algo" cert "$2"
-    key=$(primary)
-    for use in sign auth encr; do add_subkey "$key" "$use" "$3" "$suite"; done
+    gpg --quick-generate-key "$1" "$algo" cert "$2" || return 1
+    key=$(primary) || return 1
+    for i in 1 2 3; do
+        use=${uses[i]}
+        if [[ ${choices[i]} != none ]]; then
+            add_subkey "$key" "$use" "$3" "${choices[i]}" || return 1
+        fi
+    done
 }
 
 export_key() {
@@ -71,7 +105,8 @@ restore_backup() {
 }
 
 verify_backup() (
-    local tmp key
+    local tmp key caps kind
+    local -a flags=()
     tmp=$(mktemp -d "${work:?}/tmp.XXXXXXXX")
     export GNUPGHOME=$tmp/home
     mkdir "$GNUPGHOME"
@@ -83,12 +118,19 @@ verify_backup() (
     fi
     echo "Restored $key"
     # Expired or revoked keys must still be recoverable for historical decryption.
-    if gpg --with-colons --list-keys | gawk -F: '$1=="pub" && $12~/S/ && $12~/E/ {ok=1} END{exit !ok}'; then
-        echo keyforge > "$tmp/plain"
-        gpg --trust-model always -u "$key" -r "$key" -o "$tmp/message" -se "$tmp/plain"
+    caps=$(gpg --with-colons --list-keys | gawk -F: '$1=="pub"{print $12}')
+    echo keyforge > "$tmp/plain"
+    if [[ $caps == *S* ]]; then
+        gpg -u "$key" -o "$tmp/sig" -b "$tmp/plain"
+        gpg --verify "$tmp/sig" "$tmp/plain"
+    fi
+    if [[ $caps == *E* ]]; then
+        kind=$(encryption_kind "$key")
+        if [[ $kind == hybrid ]]; then flags+=(--require-pqc-encryption); fi
+        gpg "${flags[@]}" --trust-model always -r "$key" -o "$tmp/message" -e "$tmp/plain"
         gpg -d "$tmp/message" | cmp - "$tmp/plain"
     else
-        echo "No active signing/encryption pair. Round trip skipped." >&2
+        echo "No active encryption key. Round trip skipped." >&2
     fi
     gpgconf --kill all
     # Apply revocation only to the disposable public keyring.
