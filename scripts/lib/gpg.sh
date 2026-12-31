@@ -251,3 +251,62 @@ revoke() {
     protected_gpg "" "$commands" --batch --command-fd 4 --edit-key "$1"
     inventory | grep "^$2 .* revoked$" >/dev/null
 }
+
+# Join by grip, never by the order in which the agent lists its keys.
+protection_rows() {
+    local listing info
+    listing=$(gpg --with-colons --with-keygrip --list-secret-keys) || return 1
+    info=$(gpg-connect-agent --no-autostart 'KEYINFO --list' /bye) || return 1
+    gawk '
+        $1=="S" && $2=="KEYINFO" && $4=="D" {
+            if ($8=="P") state[$3]="protected"
+            if ($8=="C") state[$3]="unprotected"
+        }
+        /^sec:|^ssb:/ {
+            split($0,f,":"); kind=f[1]; usage=toupper(substr(f[12],1,1)); id=""
+        }
+        /^fpr:/ {split($0,f,":"); id=f[10]}
+        /^grp:/ && kind && id {
+            split($0,f,":"); grip=f[10]
+            status=(grip in state ? state[grip] : "unknown")
+            print kind,usage,id,grip,status
+            kind=""
+        }' <<< "$info
+$listing"
+}
+
+show_protection() {
+    protection_rows | gawk '{print "  " $1 " [" $2 "] " $3 " " $5}'
+}
+
+edit_subkeys() {
+    local rows kind usage id grip state choice i reply
+    local -a labels=() grips=()
+    primary >/dev/null || return 1
+    rows=$(protection_rows) || return 1
+    while read -r kind usage id grip state; do
+        [[ $kind == ssb && $state != unknown && $grip =~ ^[A-F0-9]{40}$ ]] || continue
+        labels+=("[$usage] $id $state")
+        grips+=("$grip")
+    done <<< "$rows"
+    (( ${#labels[@]} )) || { echo 'No editable local subkeys.' >&2; return 1; }
+    choose_one choice 'Change passphrase on' --default-first cancel all "${labels[@]}" || return 1
+    [[ $choice != cancel ]] || return 0
+    echo "Selected: $choice. An empty new passphrase leaves the subkey unprotected."
+    echo 'Changes apply immediately. Back up again when finished.'
+    confirm CHANGE
+    changing_home=$GNUPGHOME
+    for i in "${!labels[@]}"; do
+        [[ $choice == all || $choice == "${labels[i]}" ]] || continue
+        echo "Changing ${labels[i]}"
+        # Assuan failures can exit zero. Never display a returned cache nonce.
+        reply=$(gpg-connect-agent --no-autostart "PASSWD ${grips[i]}" /bye) || return 1
+        if [[ ${reply##*$'\n'} != OK ]]; then
+            echo 'Change failed or cancelled. Check list before retrying.' >&2
+            return 1
+        fi
+    done
+    stop_agent "$changing_home" || return 1
+    unset changing_home
+    show_protection
+}

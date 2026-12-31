@@ -9,7 +9,7 @@ read_action() {
     local line
     # Read by complete_field inside Readline.
     # shellcheck disable=SC2034
-    local -a candidates=(init eject lsblk list create export add renew revoke passphrase backup all verify restore transition quit)
+    local -a candidates=(init eject lsblk list create export add renew revoke subpass passphrase backup all verify restore transition quit)
     read -e -r -t 1800 -p 'Action (30 min timeout, Tab for choices): ' line || return $?
     printf '%s' "$line"
 }
@@ -23,7 +23,10 @@ run_action() (
     trap 'exit 1' TERM HUP
     local script=$1
     shift
-    if [[ $script == eject ]]; then
+    if [[ $script == subpass ]]; then
+        vault
+        edit_subkeys
+    elif [[ $script == eject ]]; then
         eject_volume
     elif [[ $script == init ]]; then
         bash "${base:?}/initialize-storage.sh"
@@ -43,7 +46,7 @@ while :; do
     for role in vault backup transfer; do
         if [[ -f ${work:?}/$role.device ]]; then echo "$role: $(cat "$work/$role.device")"; fi
     done
-    echo 'init   eject   lsblk   list   create   export   add   renew   revoke   passphrase'
+    echo 'init   eject   lsblk   list   create   export   add   renew   revoke   subpass   passphrase'
     echo 'backup   all (back up all)   verify   restore   transition   quit'
     rc=0
     action=$(read_action) || rc=$?
@@ -56,7 +59,7 @@ while :; do
         quit|q) break ;;
         lsblk) show_disks || echo "Cannot list disks." >&2; continue ;;
         list) args=(list) ;;
-        init|eject) args=("$action") ;;
+        init|eject|subpass) args=("$action") ;;
         create|export|renew|backup|restore|transition) args=("$action-key.sh") ;;
         all) args=(backup-key.sh --all) ;;
         verify) args=(verify-backup.sh) ;;

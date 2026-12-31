@@ -7,6 +7,7 @@ bash tests/storage.sh
 bash tests/input.sh
 python3 tests/menu.py
 python3 tests/luks.py
+python3 tests/subpass.py
 bash tests/cache.sh
 bash tests/keys.sh
 bash tests/passphrase.sh

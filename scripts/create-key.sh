@@ -26,5 +26,9 @@ prompt cert 'Primary validity [2y] (0 = unlimited): '
 prompt sub 'Subkey validity [1y]: '
 create_key "$uid" "${cert:-2y}" "${sub:-1y}" "${preset:?}" "${choices[@]}"
 gpg --with-subkey-fingerprint --list-secret-keys
+if [[ -t 0 ]]; then
+    choose_one protection "Subkey protection" --default-first keep change
+    if [[ ${protection:?} == change ]]; then edit_subkeys; fi
+fi
 backup
 transfer

@@ -70,6 +70,7 @@ list_profiles() {
         use_profile "$name"
         echo "=== $name ==="
         gpg --with-subkey-fingerprint --list-secret-keys
+        show_protection || echo "Protection status unavailable." >&2
     done
 }
 
