@@ -5,13 +5,13 @@
 <g font-family="DejaVu Sans Mono, monospace" font-size="20" fill="#ffffff">
 <text x="40" y="56" fill="#a8bed2">$ gpg -K</text>
 <rect x="34" y="73" width="61" height="33" rx="6" fill="#006958"/>
-<text x="40" y="97">sec#  ed25519  2030-01-01  [C]</text>
+<text x="40" y="97">sec#  nistp521  2030-01-01  [C]</text>
 <text x="117" y="133" fill="#99e8cf">A1B2C3D4...89ABCDEF</text>
 <text x="40" y="166">uid   Alice &lt;a@example.org&gt;</text>
 <rect x="34" y="181" width="49" height="93" rx="6" fill="#18539b"/>
-<text x="40" y="205">ssb   ed25519  2030-01-01  [S]</text>
-<text x="40" y="235">ssb   ed25519  2030-01-01  [A]</text>
-<text x="40" y="265">ssb   cv25519  2030-01-01  [E]</text>
+<text x="40" y="205">ssb   nistp521  2030-01-01  [S]</text>
+<text x="40" y="235">ssb   nistp521  2030-01-01  [A]</text>
+<text x="40" y="265">ssb   ky1024_nistp521  [E]</text>
 </g>
 <g fill="none" stroke-width="2.5" stroke-linejoin="round">
 <path d="M425 90H497V52H518" stroke="#00836e"/>

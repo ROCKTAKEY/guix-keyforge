@@ -174,13 +174,27 @@ bash create-key.sh
 
 | Prompt | Example | Meaning |
 | --- | --- | --- |
-| New key name | `personal-2030` | Unused local profile name |
-| Preset | `curve25519` | Press Enter for the configuration above |
+| New key name | `personal-2027` | Unused local profile name |
+| Preset | `personal` | Explicit selection required |
 | Name &lt;email&gt; | `Alice <alice@example.org>` | Public user ID (UID) |
-| Primary validity | `0` | No expiry for the primary |
-| Subkey validity | `3y` | Subkeys valid for three years |
+| Primary validity | `2y` | Enter for two years, `0` for unlimited |
+| Subkey validity | `1y` | Enter for one year |
 
-The default `curve25519` preset uses Ed25519 for certification, signing and authentication, and cv25519 for encryption. The alias `ed25519` selects the same preset. Choose `rsa4096` for RSA 4096 throughout. Both presets are available when adding subkeys. Neither is post-quantum.
+### Separate Guix and personal keys
+
+Run `create-key.sh` twice with different profile names. Select the preset separately from the name. Reassess the algorithms and migration plan by 2028.
+
+| Preset | Primary [C] | Signing [S] | SSH [A] | Encryption [E] |
+| --- | --- | --- | --- | --- |
+| `guix` | RSA-4096 | RSA-4096 | None | None |
+| `personal` (experimental) | P-521 | P-521 | P-521 | ML-KEM-1024 + P-521 |
+| `custom` | Choose | Choose | Choose | Choose |
+
+With `custom`, choose `rsa4096`, `nistp384`, `nistp521` or `curve25519` (alias `ed25519`) per role. Use `none` to omit a subkey or `hybrid` for encryption. An algorithm name as the preset applies it to all roles. The pinned Guix cannot authenticate P-384 or P-521 signatures.
+
+> **Hold off on real personal keys.** The image pins GnuPG 2.5.21. [Later release notes](https://lists.gnupg.org/pipermail/gnupg-announce/2026q4/000518.html) describe fixes for protecting the Kyber component. Upgrade and retest before production use. Only encryption has a post-quantum component. Compatible YubiKey 5 OpenPGP signing and authentication slots can hold P-521 keys. Use a PC for hybrid decryption. Card transfer and hosted services remain untested.
+
+For classical P-521 encryption, create a separate primary with `nistp521`. The scripts reject mixing classical and hybrid encryption subkeys on one primary. Never add a classical recipient for the same data as that recipient could decrypt it independently.
 
 **Checkpoint** — Record the complete primary fingerprint separately. Wait for `Verified` and the backup generation name before choosing an export.
 
@@ -238,12 +252,24 @@ Find the recorded primary fingerprint and check that its line starts with **`sec
 
 ### Sign a Git commit
 
-In your repository, replace `PRIMARY_FINGERPRINT` with the primary fingerprint you recorded.
+In each repository, substitute the full signing subkey fingerprint and retain the trailing `!`. For Guix channels use the `guix` signing subkey and its fingerprint in the channel authorization settings.
 
 ```sh
-git config user.signingkey PRIMARY_FINGERPRINT
+gpg --with-subkey-fingerprint -K
+git config --local gpg.format openpgp
+git config --local user.signingkey 'SIGNING_SUBKEY_FINGERPRINT!'
 git commit -S
 git verify-commit HEAD
+```
+
+### Check hybrid encryption
+
+Use a test file and the full `ky1024_nistp521` subkey fingerprint. Stop on failure without falling back to classical encryption.
+
+```sh
+gpg --no-options --require-pqc-encryption -r 'ENCRYPTION_SUBKEY_FINGERPRINT!' -o sample.gpg -e sample
+gpg -o recovered -d sample.gpg
+cmp sample recovered
 ```
 
 ### Authenticate over SSH
@@ -303,7 +329,7 @@ For a combined backup, review the list and type `ALL`. The `all-…` directory a
 2. Check the UTC timestamp and enter the generation directory name. For an `all-…` set, select one profile inside it. Earlier single-key backups also work.
 3. Compare the temporarily restored primary fingerprint with your records. Stop on any failure or mismatch.
 
-The revocation certificate is applied only to a disposable keyring. `Round trip skipped` means the signing and decryption test could not run because the required keys were not both active.
+The revocation certificate is applied only to a disposable keyring. `Round trip skipped` means no encryption key was active. Signing is tested separately.
 
 <a id="restore"></a>
 
@@ -332,7 +358,7 @@ Run `bash renew-key.sh`. Enter one primary fingerprint or a space-separated list
 
 ![Test the replacement before retiring the old subkey. Revoke compromised subkeys immediately.](diagrams/rotation.svg)
 
-1. Run `bash add-subkey.sh` and choose a preset and a purpose. Use `sign` for signing, `auth` for authentication or `encr` for encryption.
+1. Run `bash add-subkey.sh` and choose an algorithm and a purpose. Use `sign` for signing, `auth` for authentication or `encr` for encryption.
 2. Distribute the replacement and test it on your everyday computer.
 3. Run `bash revoke-subkey.sh`, select the old subkey and choose a reason. Recheck the target before typing `REVOKE`. Keep retired secret subkeys for decryption.
 
@@ -346,12 +372,17 @@ Redistribute the updated public key. For SSH authentication, also remove the com
 
 <a id="primary"></a>
 
-### Replace a primary key
+### Plan a primary key transition
 
-1. Create a new profile and export both public keys.
-2. If the old key is still trusted, use its signing subkey to sign a statement listing both primary fingerprints and the transition date. Distribute it with both public keys.
-3. Ask recipients to verify the signature with the previously trusted key and check the new fingerprint through an independent channel.
-4. Update Git and SSH on your everyday computer. Keep the old public key for signature verification. Store retired secret decryption subkeys offline.
+While the old key is valid and secure, create the replacement and verify both backups. Connect the vault and transfer drives in the live system. Run `bash transition-key.sh`, check both primary fingerprints and the direction of the statement, then type `TRANSITION`. For a compromise, follow the revocation procedure instead.
+
+Distribute the five files in `transition.*` on the transfer drive. Recipients should independently check both fingerprints and verify both signatures. Update Git and SSH settings. Retain old secret keys offline for historical decryption.
+
+```sh
+gpg --import old.asc new.asc
+gpg --verify old.sig transition.txt
+gpg --verify new.sig transition.txt
+```
 
 **If the old primary may be compromised**, re-establish identity independently of its signatures. `revoke-subkey.sh` only revokes subkeys.
 
