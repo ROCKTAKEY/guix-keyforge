@@ -424,6 +424,10 @@ If a backup or export fails after an update, the vault still contains the change
 
 4. Once the machine has powered off completely, remove all USB drives, including the boot drive.
 
+**If you see `DO NOT UNPLUG` during shutdown**, leave the drives connected. Close any files open in other consoles and run `cd /` in those consoles. Cleanup retries automatically. At the retry prompt, press Enter to retry immediately. Ctrl+C has no effect during cleanup. Typing `LEAVE` stops retries with drives still open.
+
+If you see `Already unlocked`, return to the original menu and enter `quit`. If that menu is gone, leave the drives connected, shut down the live system normally and boot again. Do not reinitialize the vault.
+
 <a id="tests"></a>
 
 ## Automated tests for developers
