@@ -228,10 +228,23 @@ menu-cancel
 
 all
 $backup
+backups
+eject
+backup
+send
+public
+$transfer
+eject
+transfer
+list
 quit
 ANSWERS
     grep -q '^Removed empty profile: menu-cancel$' /run/menu-test
-    [[ $(grep -c '^Using open vault:' /run/menu-test) == 3 ]]
+    [[ $(grep -c '^Using open vault:' /run/menu-test) == 5 ]]
+    grep -q '^Published .*all-' /run/menu-test
+    grep -q '^Closed backup. Safe to unplug.' /run/menu-test
+    grep -q '^Closed transfer. Safe to unplug.' /run/menu-test
+    grep -q '^Saved in export.*<profile>/' /run/menu-test
     grep -q '^Verified set:' /run/menu-test
     [[ -f /run/backup-reused ]]
     if compgen -G '/run/keyforge.*'; then false; fi

@@ -167,3 +167,80 @@ finish_profile() {
         echo "Kept vault profile $name. Check the keys and backup before retrying." >&2
     fi
 }
+
+# Pending sets can contain complete secret keys. Never prune them automatically.
+list_backups() {
+    local dir name stamp count=0
+    pending=()
+    for dir in "${work:?}"/backup/{*,.pending.*}; do
+        [[ -d $dir && ! -L $dir ]] || continue
+        name=${dir##*/}
+        if generation_name "$name" || set_name "$name"; then
+            printf 'Published (verified when created): %s\n' "$name"
+        elif [[ $name =~ ^\.pending\.[a-zA-Z0-9]{8}$ ]]; then
+            stamp=$(date -u -r "$dir" '+%F %T UTC')
+            printf 'Unfinished (last modified %s): %s\n' "$stamp" "$name"
+            pending+=("$name")
+        else
+            continue
+        fi
+        ((count+=1))
+    done
+    if (( ! count )); then echo 'No backup generations found.'; fi
+}
+
+discard_pending() {
+    local name path
+    list_backups
+    (( ${#pending[@]} )) || { echo 'No unfinished backups.'; return 0; }
+    choose_one name 'Discard unfinished backup' --default-first cancel "${pending[@]}"
+    [[ $name != cancel ]] || return 0
+    [[ $name =~ ^\.pending\.[a-zA-Z0-9]{8}$ ]] || return 1
+    path=$work/backup/$name
+    echo "WARNING: $name may contain the only copy of a secret key. Verify another backup first."
+    confirm 'DELETE pending'
+    [[ -d $path && ! -L $path ]] || return 1
+    rm -rf --one-file-system -- "$path"
+    echo "Removed $name"
+}
+
+# Reserve permanent deletion for provably empty profiles. Retire all other
+# profiles by moving the whole directory on the same encrypted filesystem.
+manage_profile() {
+    local root=${work:?}/vault dir name mode dest path
+    local -a names=()
+    choose_one mode 'Manage vault profiles' --default-first cancel remove recover
+    case $mode in
+        cancel) return 0 ;;
+        remove) dir=$root/keys; dest=$root/retired ;;
+        recover) dir=$root/retired; dest=$root/keys ;;
+        *) return 1 ;;
+    esac
+    [[ ! -L $dir && ! -L $dest ]] || return 1
+    for path in "$dir"/*; do
+        [[ -d $path && ! -L $path ]] && valid_name "${path##*/}" || continue
+        names+=("${path##*/}")
+    done
+    choose_one name 'Profile' "${names[@]}"
+    valid_name "$name" || return 1
+    path=$dir/$name
+    if [[ $mode == remove ]] && unused_profile "$path"; then
+        confirm "DELETE $name"
+        unused_profile "$path" || return 1
+        if [[ -d $path/gnupg ]]; then
+            rm -f -- "$path/gnupg/pubring.kbx" "$path/gnupg/trustdb.gpg"
+            rmdir "$path/gnupg"
+        fi
+        rmdir "$path"
+        echo "Deleted empty profile $name"
+        return 0
+    fi
+    [[ ! -e $dest/$name && ! -L $dest/$name ]] || {
+        echo "Destination already contains $name." >&2; return 1
+    }
+    echo "Move $name to ${dest##*/}. Retired keys remain on the vault and are excluded from all backups."
+    confirm "MOVE $name"
+    stop_agent "$path/gnupg"
+    mkdir -p "$dest"
+    mv -T -- "$path" "$dest/$name"
+}

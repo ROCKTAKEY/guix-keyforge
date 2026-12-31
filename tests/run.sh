@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 for file in scripts/*.sh scripts/lib/*.sh tests/*.sh; do bash -n "$file"; done
 shellcheck -S warning scripts/*.sh scripts/lib/*.sh tests/*.sh
 bash tests/storage.sh
+bash tests/management.sh
 bash tests/input.sh
 python3 tests/menu.py
 python3 tests/luks.py

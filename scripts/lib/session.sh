@@ -65,6 +65,10 @@ select_backup() {
         [[ -d $dir && ! -L $dir ]] || continue
         if generation_name "${dir##*/}" || set_name "${dir##*/}"; then dirs+=("${dir##*/}"); fi
     done
+    if (( ! ${#dirs[@]} )); then
+        echo 'No published backups. Use backups to inspect unfinished generations.' >&2
+        return 1
+    fi
     choose_one name 'Backup generation' "${dirs[@]}"
     generation=$(choose_generation "$work/backup" "$name")
     name=${generation##*/}
@@ -78,3 +82,28 @@ finish_update() {
     echo "Redistribute the updated public key and refresh daily machines."
     transfer
 }
+
+export_all() (
+    local mode name stage
+    open_volume vault
+    list_profiles
+    (( ${#profiles[@]} )) || { echo 'No keys in vault.' >&2; return 1; }
+    choose_one mode 'Export ALL profiles (daily includes secret subkeys)' --default-first skip public daily ssh
+    [[ $mode != skip ]] || return 0
+    open_volume transfer
+    stage=$(mktemp -d "${work:?}/transfer/.export.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    for name in "${profiles[@]}"; do
+        use_profile "$name"
+        if [[ $mode == ssh ]] && ! gpg --with-colons --list-keys | gawk -F: '$1=="pub" && $12~/A/{ok=1} END{exit !ok}'; then
+            echo "Skipping $name (no active authentication key)."
+            continue
+        fi
+        mkdir "$stage/$name"
+        echo "Exporting $name"
+        export_key "$stage/$name" "$mode"
+    done
+    compgen -G "$stage/*" >/dev/null || { echo 'Nothing to export.' >&2; return 1; }
+    mv -T "$stage" "$work/transfer/export.${stage##*.}"
+    echo "Saved in export.${stage##*.}/<profile>/"
+)
