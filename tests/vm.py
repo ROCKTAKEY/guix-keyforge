@@ -50,7 +50,7 @@ def boot(directory, iso, phase, passphrase):
                 tty.connect(str(terminal))
                 tty.setblocking(False)
                 pending = b""
-                prompts = repeats = 0
+                prompts = repeats = vault_prompts = 0
                 waited = wrong_unlock = False
                 sock.connect(str(monitor))
                 retry = time.monotonic() + 15
@@ -59,7 +59,11 @@ def boot(directory, iso, phase, passphrase):
                         pending += tty.recv(8192)
                     except BlockingIOError:
                         pass
-                    if pending.endswith((b"Passphrase: ", b"Repeat: ")):
+                    if b"LUKS vault" in pending and pending.endswith(b"Passphrase: "):
+                        vault_prompts += 1
+                        tty.sendall(b"disposable-keyforge-test\n")
+                        pending = b""
+                    elif pending.endswith((b"Passphrase: ", b"Repeat: ")):
                         repeat = pending.endswith(b"Repeat: ")
                         repeats += int(repeat)
                         prompts += 1
@@ -87,6 +91,8 @@ def boot(directory, iso, phase, passphrase):
                         print(output, flush=True)
                         if "PASS" not in output.splitlines():
                             raise RuntimeError(phase)
+                        if vault_prompts != (2 if phase == "original" else 0):
+                            raise RuntimeError("unexpected number of LUKS prompts")
                         if prompts < 2 or (phase == "original" and (repeats < 2 or not waited or not wrong_unlock)):
                             raise RuntimeError("Expected real pinentry prompts")
                         return

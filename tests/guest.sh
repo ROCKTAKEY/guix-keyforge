@@ -47,7 +47,7 @@ transfer=$(disk transfer)
 for dev in "$vault" "$backup" "$transfer"; do
     [[ $dev =~ ^/dev/sd[a-z]$ && $(lsblk -dnro SIZE -b "$dev") == 134217728 ]]
 done
-echo disposable-keyforge-test > /run/test-key
+printf %s disposable-keyforge-test > /run/test-key
 # Only the credential and cost settings below differ from the live workflow.
 # Test inputs stay inside the VM. The CLI still uses the real cryptsetup.
 cryptsetup() {
@@ -56,7 +56,13 @@ cryptsetup() {
             [[ $2 == --type && $3 == luks2 && $4 == --verify-passphrase ]]
             command cryptsetup luksFormat --type luks2 --batch-mode --pbkdf pbkdf2 \
                 --pbkdf-force-iterations 1000 "${@:5}" /run/test-key ;;
-        open) command cryptsetup "$@" --key-file /run/test-key ;;
+        open)
+            if [[ ${!#} == --key-file=- ]]; then
+                command cryptsetup "$@" || return $?
+                if [[ $3 == keyforge-*-backup ]]; then touch /run/backup-reused; fi
+            else
+                command cryptsetup "$@" --key-file /run/test-key
+            fi ;;
         *) command cryptsetup "$@" ;;
     esac
 }
@@ -227,6 +233,8 @@ ANSWERS
     grep -q '^Removed empty profile: menu-cancel$' /run/menu-test
     [[ $(grep -c '^Using open vault:' /run/menu-test) == 3 ]]
     grep -q '^Verified set:' /run/menu-test
+    [[ -f /run/backup-reused ]]
+    if compgen -G '/run/keyforge.*'; then false; fi
 fi
 if compgen -G "/dev/mapper/keyforge-*" >/dev/null; then false; fi
 if grep -rFaql -e disposable-keyforge-test -e "BEGIN PGP PRIVATE KEY" -e "BEGIN PGP PUBLIC KEY" /var/log; then false; fi

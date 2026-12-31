@@ -17,14 +17,57 @@ confirm() {
     done
 }
 
-# Keep passphrase input entirely inside cryptsetup. Recheck the selected
-# volume on each attempt, and never repeat formatting or mounting.
+# Use a separate, short-lived agent. Only raw Assuan data goes into the
+# pipe, never a shell variable, argument, history entry or passphrase file.
+forget_luks() {
+    local dir=${work:?}/luks-agent
+    [[ -d $dir ]] || return 0
+    stop_agent "$dir" || return 1
+    rm -rf -- "$dir"
+}
+
+agent_unlock() {
+    local dev=$1 name=$2 role=$3 dir=${work:?}/luks-agent launcher request
+    local -a options=()
+    case $role in
+        vault)
+            forget_luks || return 1
+            mkdir -m 700 "$dir" || return 1
+            launcher=$(realpath "$(dirname "${BASH_SOURCE[0]}")/menu-agent.sh") || return 1
+            options=(--agent-program "$launcher|--pinentry-program=${frontend:?}")
+            request='GET_PASSPHRASE --data keyforge:vault X X LUKS+vault' ;;
+        backup)
+            [[ -f $work/vault.device && -d $dir ]] || return 1
+            options=(--no-autostart)
+            request='GET_PASSPHRASE --data --no-ask keyforge:vault X X X' ;;
+        *) return 1 ;;
+    esac
+    gpg-connect-agent -q --no-history --homedir "$dir" "${options[@]}" \
+        '/datafile -' "$request" /bye |
+        cryptsetup open "$dev" "$name" --tries 1 --key-file=-
+}
+
 unlock_volume() {
-    local dev=$1 name=$2 uuid=$3 rc
+    local dev=$1 name=$2 uuid=$3 role=${4:-} rc
     while :; do
         [[ -n $uuid && $(cryptsetup luksUUID "$dev") == "$uuid" ]] || return 1
-        cryptsetup open "$dev" "$name" --tries 1 --timeout 0 && return 0
-        rc=$?
+        if [[ ${0##*/} == menu.sh && $role == vault && ! -f $work/backup.device ]]; then
+            agent_unlock "$dev" "$name" vault && return 0
+            rc=$?
+            forget_luks || return 1
+        elif [[ ${0##*/} == menu.sh && $role == backup && -d $work/luks-agent ]]; then
+            rc=0
+            agent_unlock "$dev" "$name" backup || rc=$?
+            forget_luks || return 1
+            (( rc != 0 )) || return 0
+            # Empty input (expired cache) or a different passphrase.
+            (( rc == 1 || rc == 2 )) || return "$rc"
+            echo 'Enter the backup USB passphrase.' >&2
+            continue
+        else
+            cryptsetup open "$dev" "$name" --tries 1 --timeout 0 && return 0
+            rc=$?
+        fi
         [[ $rc == 2 && -t 0 ]] || return "$rc"
         echo "Unlock failed. Retry the passphrase or press Ctrl+C to cancel." >&2
     done
@@ -89,8 +132,9 @@ open_volume() {
     echo "$role: $dev ($uuid)"
     [[ $(cryptsetup luksUUID "$dev") == "$uuid" ]]
     mkdir "$path"
-    if ! unlock_volume "$dev" "$name" "$uuid"; then
-        rmdir "$path"
+    if ! unlock_volume "$dev" "$name" "$uuid" "$role"; then
+        # A signal or agent shutdown error can arrive just after device open.
+        close_volume "$role"
         return 1
     fi
     mount -t ext4 -o nodev,nosuid,noexec "/dev/mapper/$name" "$path"
@@ -106,6 +150,9 @@ stop_agent() {
 finish_action() {
     local rc=${1:-$?} home path failed=0
     set +e
+    if [[ ${2:-} != menu || ! -f $work/vault.device || -f $work/backup.device ]]; then
+        forget_luks || failed=1
+    fi
     # Verification homes are disposable even during a long menu session.
     for home in "$work"/tmp.*/home; do stop_agent "$home" || failed=1; done
     if [[ -n ${changing_home:-} ]]; then stop_agent "$changing_home" || failed=1; fi
