@@ -98,6 +98,30 @@ if [[ $phase == original ]]; then
     if bash create-key.sh <<< "$vault"$'\n'CANCEL; then false; fi
     format_usb backup "$backup"
     format_usb transfer "$transfer"
+    # Interrupt the actual menu while another console is inside the vault.
+    # Keep stdin open so the menu waits at Action instead of seeing EOF.
+    mkfifo /run/actions
+    exec 8<>/run/actions
+    printf '%s\n' list "$vault" "$vault" >&8
+    (
+        for _ in {1..600}; do grep -q '^vault: [^ ]* [0-9a-f]' /run/interrupted && break; sleep .1; done
+        paths=(/run/keyforge.*/vault)
+        cd "${paths[0]}"
+        kill -INT "$(cat /run/menu.pid)"
+        for _ in {1..300}; do grep -q 'DO NOT UNPLUG' /run/interrupted && break; sleep .1; done
+        kill -INT "$(cat /run/menu.pid)"
+        cd /
+    ) &
+    holder=$!
+    result=0
+    bash -c 'echo $$ >/run/menu.pid; exec bash menu.sh' <&8 >/run/interrupted 2>&1 || result=$?
+    exec 8>&-
+    cat /run/interrupted
+    [[ $result == 130 ]]
+    wait "$holder"
+    grep -q 'DO NOT UNPLUG' /run/interrupted
+    if compgen -G '/dev/mapper/keyforge-*' || compgen -G '/run/keyforge.*'; then false; fi
+    udevadm settle
     # Abort at the preset prompt, then use the exact same name.
     if printf "%s\n" "$vault" "$vault" personal-2026 "" | bash create-key.sh; then false; fi
     # The host cancels the first live pinentry request with Ctrl+D.

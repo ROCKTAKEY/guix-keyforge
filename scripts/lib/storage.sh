@@ -34,6 +34,10 @@ open_volume() {
     dev=$(realpath -e "$dev")
     eligible "$(lsblk -nr -o TRAN,TYPE,FSTYPE,RO "$dev")" || {
         echo "Expected an unopened USB LUKS disk." >&2
+        if lsblk -nr -o TYPE "$dev" | grep -qx crypt; then
+            echo "Already unlocked. Return to the original session and quit. Do not unplug or format this drive." >&2
+            lsblk -o PATH,TYPE,MOUNTPOINTS "$dev" >&2
+        fi
         return 1
     }
     uuid=$(cryptsetup luksUUID "$dev")
@@ -72,25 +76,59 @@ finish_action() {
     rm -rf -- "$work"/tmp.*
 }
 
+close_volume() {
+    local role=$1 path=$work/$1 name=keyforge-${work##*.}-$1
+    [[ -d $path ]] || return 0
+    if mountpoint -q "$path"; then
+        umount "$path" || return 1
+    fi
+    if [[ -b /dev/mapper/$name ]]; then
+        cryptsetup close "$name" || return 1
+    fi
+    rm -f -- "$work/$role.device"
+    rmdir "$path"
+}
+
+close_volumes() {
+    local role answer retried=no status
+    local -a pending=(transfer backup vault) failed
+    while :; do
+        failed=()
+        for role in "${pending[@]}"; do
+            close_volume "$role" || failed+=("$role")
+        done
+        (( ${#failed[@]} )) || return 0
+        echo "DO NOT UNPLUG. Could not close: ${failed[*]} under $work" >&2
+        echo "Close files and run 'cd /' in other consoles using these drives." >&2
+        # Retry transient device-busy errors even at EOF or on idle timeout.
+        if [[ $retried == yes ]]; then
+            [[ -t 0 ]] || return 1
+            status=0
+            read -r -t 10 -p 'Retrying in 10s. Enter to retry now, LEAVE to exit with drives still open: ' answer || status=$?
+            (( status == 0 || status > 128 )) || return 1
+            if (( status == 0 )) && [[ $answer == LEAVE ]]; then return 1; fi
+        fi
+        retried=yes
+        pending=("${failed[@]}")
+        sleep 1
+    done
+}
+
 cleanup() {
-    local rc=$? i path role name
+    local rc=$? i
+    trap '' INT
     trap - EXIT
     set +e
     finish_action "$rc"
-    for role in transfer backup vault; do
-        path=$work/$role
-        [[ -d $path ]] || continue
-        name="keyforge-${work##*.}-$role"
-        if mountpoint -q "$path"; then umount "$path" || rc=1; fi
-        if [[ -b /dev/mapper/$name ]]; then cryptsetup close "$name" || rc=1; fi
-        rm -f -- "$work/$role.device"
-    done
+    close_volumes || rc=1
     for ((i=${#mappings[@]}-1; i>=0; i--)); do
         cryptsetup close "${mappings[i]}" || rc=1
     done
     # Never recursively remove a directory that could contain a mounted vault.
-    for path in "$work"/*; do [[ ! -d $path ]] || rmdir "$path"; done
-    rmdir "$work" || echo "Check mounts: $work" >&2
+    if ! rmdir "$work"; then
+        echo "Cleanup incomplete. Check lsblk before unplugging. Session: $work" >&2
+        rc=1
+    fi
     exit "$rc"
 }
 
@@ -99,7 +137,8 @@ start_session() {
     work=$(mktemp -d /run/keyforge.XXXXXXXX)
     mappings=() pending_profile=
     trap cleanup EXIT
-    trap 'exit 1' INT TERM HUP
+    trap 'exit 130' INT
+    trap 'exit 1' TERM HUP
     GPG_TTY=$(tty)
     export GPG_TTY
 }

@@ -23,3 +23,26 @@ done
 if initializable 'usb disk 0' $'disk 0\npart 0' /mnt dos vfat; then exit 1; fi
 if initializable 'usb disk 0' $'disk 0\npart 0\npart 0' '' dos vfat; then exit 1; fi
 if initializable 'usb disk 0' $'disk 0\ncrypt 0' '' '' ''; then exit 1; fi
+
+# A busy drive must retain its session record while other drives close.
+# Never touch the host mount table.
+(
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    mkdir "$work/vault" "$work/backup"
+    touch "$work/vault.device" "$work/backup.device"
+    cryptsetup() { exit 2; }
+    mountpoint() { return 0; }
+    umount() {
+        case $1 in
+            "$work/backup") return 1 ;;
+            "$work/vault") return 0 ;;
+            *) exit 2 ;;
+        esac
+    }
+    sleep() { :; }
+    if close_volumes </dev/null 2>"$work/error"; then exit 1; fi
+    [[ -f $work/backup.device && ! -e $work/vault.device ]]
+    grep -q 'DO NOT UNPLUG' "$work/error"
+    grep -q 'cd /' "$work/error"
+)
