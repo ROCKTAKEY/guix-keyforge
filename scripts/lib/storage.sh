@@ -246,11 +246,14 @@ start_session() {
 
 # Check the whole device tree, including signatures that udev may not expose.
 initializable() {
-    local disk=$1 tree=$2 mounted=$3 outer=$4 inner=$5
+    local disk=$1 tree=$2 mounted=$3 outer=$4 inner=$5 second=${6:-}
     [[ $disk == 'usb disk 0' && -z $mounted ]] || return 1
     case $tree in
         'disk 0') [[ -z $outer || $outer == vfat || $outer == exfat ]] ;;
         $'disk 0\npart 0') [[ $outer == dos && ( $inner == vfat || $inner == exfat ) ]] ;;
+        # Some diagnostic sticks have a small boot area followed by FAT.
+        $'disk 0\npart 0\npart 0')
+            [[ $outer == dos && ( -z $inner || $inner == vfat ) && $second == vfat ]] ;;
         *) return 1 ;;
     esac
 }
@@ -258,7 +261,7 @@ initializable() {
 # Print the kernel disk sequence number so a replacement at the same path
 # between selection and confirmation is rejected.
 inspect_target() {
-    local dev=$1 seq disk tree mounted outer inner=
+    local dev=$1 seq disk tree mounted outer inner='' second=''
     [[ $dev =~ ^/dev/sd[a-z]+$ && -b $dev ]] || return 1
     seq=$(cat "/sys/class/block/${dev##*/}/diskseq") || return 1
     [[ $seq =~ ^[1-9][0-9]*$ ]] || return 1
@@ -267,13 +270,18 @@ inspect_target() {
     tree=$(lsblk -nro TYPE,RO "$dev") || return 1
     mounted=$(lsblk -nro MOUNTPOINTS "$dev") || return 1
     outer=$(wipefs -ni -O TYPE "$dev" | sort -u) || return 1
-    if [[ $tree == $'disk 0\npart 0' ]]; then
-        local part
-        part=$(lsblk -nrpo PATH "$dev" | tail -1) || return 1
-        [[ $part == "${dev}1" ]] || return 1
-        inner=$(wipefs -ni -O TYPE "$part" | sort -u) || return 1
+    if [[ $tree == $'disk 0\npart 0' || $tree == $'disk 0\npart 0\npart 0' ]]; then
+        local paths
+        paths=$(lsblk -nrpo PATH "$dev") || return 1
+        if [[ $tree == $'disk 0\npart 0' ]]; then
+            [[ $paths == "$dev"$'\n'"${dev}1" ]] || return 1
+        else
+            [[ $paths == "$dev"$'\n'"${dev}1"$'\n'"${dev}2" ]] || return 1
+            second=$(wipefs -ni -O TYPE "${dev}2" | sort -u) || return 1
+        fi
+        inner=$(wipefs -ni -O TYPE "${dev}1" | sort -u) || return 1
     fi
-    initializable "$disk" "$tree" "$mounted" "$outer" "$inner" || return 1
+    initializable "$disk" "$tree" "$mounted" "$outer" "$inner" "$second" || return 1
     echo "$seq"
 }
 

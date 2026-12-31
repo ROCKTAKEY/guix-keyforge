@@ -19,13 +19,13 @@ if [[ -t 0 ]]; then
             sequences[$disk]=$number
         fi
     done < <(lsblk -dnro PATH)
-    choose_one input 'Blank or FAT USB to erase' "${candidates[@]}"
+    choose_one input 'Eligible USB to erase (check contents first)' "${candidates[@]}"
 else
     read -r input
 fi
 dev=$(realpath -e -- "$input")
 seq=$(inspect_target "$dev") || {
-    echo 'Refusing target. Use a blank or single FAT USB disk, unmounted and writable.' >&2
+    echo 'Refusing target. Check USB layout, mounts and write protection. Never erase a vault or boot drive.' >&2
     exit 1
 }
 if [[ -t 0 && ${sequences[$dev]} != "$seq" ]]; then exit 1; fi

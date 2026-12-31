@@ -70,3 +70,13 @@ if initializable 'usb disk 0' $'disk 0\ncrypt 0' '' '' ''; then exit 1; fi
     eject_volume
     [[ ! -d $work/luks-agent && ! -e $work/vault.device ]]
 )
+
+two=$'disk 0\npart 0\npart 0'
+initializable 'usb disk 0' "$two" '' dos '' vfat
+initializable 'usb disk 0' "$two" '' dos vfat vfat
+for blocked in crypto_LUKS iso9660 ext4 swap gpt; do
+    if initializable 'usb disk 0' "$two" '' "$blocked" '' vfat ||
+        initializable 'usb disk 0' "$two" '' dos "$blocked" vfat ||
+        initializable 'usb disk 0' "$two" '' dos '' "$blocked"; then exit 1; fi
+done
+if initializable 'usb disk 0' "$two" /mnt dos '' vfat; then exit 1; fi
