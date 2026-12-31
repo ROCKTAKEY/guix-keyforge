@@ -11,6 +11,7 @@ finish() {
 trap finish EXIT
 gpg() { command gpg --batch --pinentry-mode loopback --passphrase '' "$@"; }
 source scripts/lib/gpg.sh
+source scripts/lib/input.sh
 source scripts/lib/profiles.sh
 mkdir "$work/vault" "$work/backup"
 # Cancelling before key generation must not reserve the name or break --all.
@@ -71,11 +72,11 @@ if (use_profile link); then exit 1; fi
 rm "$work/vault/keys/link"
 
 source scripts/lib/storage.sh
-save_all "$work/backup" <<< ALL
+save_all "$work/backup"
 sets=("$work"/backup/all-*)
 [[ ${#sets[@]} == 1 ]]
 setdir=${sets[0]}
-generation=$(choose_generation "$work/backup" "${setdir##*/}" <<< personal-2030)
+generation=$(choose_generation "$work/backup" "${setdir##*/}" <<< 2)
 verify_backup "${generation:?}" "$new"
 # Even a complete, internally consistent backup must match its directory.
 if (verify_backup "$generation" "$old"); then exit 1; fi
@@ -97,7 +98,7 @@ if bash -euo pipefail -c '
     source scripts/lib/gpg.sh
     source scripts/lib/profiles.sh
     source scripts/lib/storage.sh
-    save_all "$work/backup" <<< ALL
+    save_all "$work/backup"
 ' _ "$work"; then exit 1; fi
 sets=("$work"/backup/all-*)
 [[ ${#sets[@]} == 1 ]]

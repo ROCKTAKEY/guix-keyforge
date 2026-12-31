@@ -95,14 +95,14 @@ if initialize transfer "$vault"; then false; fi
 if [[ $phase == original ]]; then
     echo wrong > /run/wrong
     if command cryptsetup open --test-passphrase --key-file /run/wrong "$vault"; then false; fi
-    if bash create-key.sh <<< "$vault"$'\n'CANCEL; then false; fi
+    if bash create-key.sh <<< CANCEL; then false; fi
     format_usb backup "$backup"
     format_usb transfer "$transfer"
     # Interrupt the actual menu while another console is inside the vault.
     # Keep stdin open so the menu waits at Action instead of seeing EOF.
     mkfifo /run/actions
     exec 8<>/run/actions
-    printf '%s\n' list "$vault" "$vault" >&8
+    printf '%s\n' lsblk list "$vault" >&8
     (
         for _ in {1..600}; do grep -q '^vault: [^ ]* [0-9a-f]' /run/interrupted && break; sleep .1; done
         paths=(/run/keyforge.*/vault)
@@ -120,14 +120,15 @@ if [[ $phase == original ]]; then
     cat /run/interrupted
     [[ $result == 0 ]]
     grep -q "^Using open vault:" /run/interrupted
+    if grep -q 'Unknown action' /run/interrupted; then false; fi
     wait "$holder"
     grep -q 'DO NOT UNPLUG' /run/interrupted
     if compgen -G '/dev/mapper/keyforge-*' || compgen -G '/run/keyforge.*'; then false; fi
     udevadm settle
     # Abort at the preset prompt, then use the exact same name.
-    if printf "%s\n" "$vault" "$vault" personal-2026 "" | bash create-key.sh; then false; fi
+    if printf "%s\n" "$vault" personal-2026 "" | bash create-key.sh; then false; fi
     # The host cancels the first live pinentry request with Ctrl+D.
-    if printf '%s\n' "$vault" "$vault" personal-2026 personal 'Test <vm@example.invalid>' 0 3y |
+    if printf '%s\n' "$vault" personal-2026 personal 'Test <vm@example.invalid>' 0 3y |
         bash create-key.sh; then false; fi
     udevadm settle
     cryptsetup open "$vault" checkcancel
@@ -138,16 +139,13 @@ if [[ $phase == original ]]; then
     udevadm settle
     bash create-key.sh <<ANSWERS
 $vault
-$vault
 personal-2026
 personal
 Test <vm@example.invalid>
 0
 3y
 $backup
-$backup
 daily
-$transfer
 $transfer
 ANSWERS
 else
@@ -162,17 +160,13 @@ else
     [[ ! -e /mnt/$name/menu-cancel ]]
     entries=(/mnt/"$name"/personal-2026/*)
     [[ ${#entries[@]} == 1 ]]
-    entry=$(basename "${entries[0]}")
     umount /mnt
     cryptsetup close saved
     udevadm settle
     bash restore-key.sh <<ANSWERS
 $backup
-$backup
 $name
-personal-2026
-${entry%%-*}
-$vault
+2
 $vault
 recovered
 ANSWERS
@@ -188,9 +182,6 @@ if [[ $phase == original ]]; then
     gpg -o /mnt/sig -b /mnt/plain
     gpg --require-pqc-encryption --trust-model always -r vm@example.invalid -o /mnt/cipher -e /mnt/plain
     source lib/gpg.sh
-    fp=$(primary)
-    sign=$(inventory | gawk '$2=="s"{print $1}')
-    enc=$(inventory | gawk '$2=="e"{print $1}')
     gpgconf --kill all
 else
     cryptsetup open "$vault" restored
@@ -211,20 +202,19 @@ cryptsetup close daily
 if [[ $phase == original ]]; then
     date -u -s "+3 years 2 days" >/dev/null
     update() {
-        printf '%s\n' "$vault" "$vault" personal-2026 "$fp" "${@:2}" "$backup" "$backup" skip | bash "$1"
+        printf '%s\n' "$vault" 2 "${@:2}" "$backup" skip | bash "$1"
         udevadm settle
     }
     # Give two different primary keys the same UID before selecting the old one.
-    printf '%s\n' "$vault" "$vault" guix-2030 guix 'Test <vm@example.invalid>' \
-        '' '' "$backup" "$backup" skip | bash create-key.sh
+    printf '%s\n' "$vault" guix-2030 guix 'Test <vm@example.invalid>' \
+        '' '' "$backup" skip | bash create-key.sh
     udevadm settle
-    update renew-key.sh "$sign" 3y
+    update renew-key.sh 2 3y
     update add-subkey.sh nistp521 auth 3y
-    update revoke-subkey.sh "$enc" 3 REVOKE
+    update revoke-subkey.sh 3 3 REVOKE
     # The second operation needs neither a device path nor another unlock.
     bash menu.sh <<ANSWERS | tee /run/menu-test
 list
-$vault
 $vault
 list
 create
@@ -232,8 +222,6 @@ menu-cancel
 
 all
 $backup
-$backup
-ALL
 quit
 ANSWERS
     grep -q '^Removed empty profile: menu-cancel$' /run/menu-test

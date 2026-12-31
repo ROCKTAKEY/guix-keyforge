@@ -6,13 +6,13 @@ profiles=()
 list_profiles
 (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
 echo 'Planned replacement only. Do not use if the old key was compromised.'
-prompt old 'Old profile: ' "${profiles[@]}"
+choose_one old 'Old profile' "${profiles[@]}"
 use_profile "${old:?}"
 from=$(primary)
-confirm "$from"
-prompt new 'New profile: ' "${profiles[@]}"
+echo "$old: $from"
+choose_one new 'New profile' "${profiles[@]}"
 use_profile "${new:?}"
 to=$(primary)
-confirm "$to"
+echo "$new: $to"
 open_volume transfer
 write_transition "${old:?}" "${new:?}" "$from" "$to" "${work:?}/transfer"

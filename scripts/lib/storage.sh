@@ -1,4 +1,8 @@
 # shellcheck shell=bash
+show_disks() {
+    lsblk -o PATH,TRAN,TYPE,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
+}
+
 eligible() {
     [[ $1 == 'usb disk crypto_LUKS 0' ]]
 }
@@ -27,7 +31,7 @@ unlock_volume() {
 }
 
 open_volume() {
-    local role=$1 dev=${2:-} uuid name path record other
+    local role=$1 dev=${2:-} uuid name path record other selected_uuid=
     case $role in vault|backup|transfer) ;; *) return 1 ;; esac
     if [[ -n $dev && ! -b $dev ]]; then return 1; fi
     name="keyforge-${work##*.}-$role"
@@ -44,11 +48,23 @@ open_volume() {
         return 0
     fi
     if [[ -z $dev ]]; then
-        lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
+        show_disks
+        local disk transport type fs ro expected
         local -a disks=()
-        mapfile -t disks < <(lsblk -dnro PATH,TRAN,TYPE,FSTYPE,RO |
-            gawk '$2=="usb" && $3=="disk" && $4=="crypto_LUKS" && $5=="0" {print $1}')
-        prompt dev "$role USB (whole LUKS disk, e.g. /dev/sdb): " "${disks[@]}"
+        local -A seen=()
+        while read -r disk transport type fs ro expected; do
+            [[ $transport == usb && $type == disk && $fs == crypto_LUKS &&
+               $ro == 0 && -n $expected ]] || continue
+            eligible "$(lsblk -nr -o TRAN,TYPE,FSTYPE,RO "$disk")" || continue
+            disks+=("$disk")
+            seen[$disk]=$expected
+        done < <(lsblk -dnro PATH,TRAN,TYPE,FSTYPE,RO,UUID)
+        if (( ! ${#disks[@]} )); then
+            echo 'No unopened USB LUKS drive found. Already unlocked? Check lsblk and quit the original session.' >&2
+            return 1
+        fi
+        choose_one dev "$role USB (check serial and UUID)" "${disks[@]}" || return 1
+        selected_uuid=${seen[$dev]}
     fi
     [[ -b $dev ]] || return 1
     dev=$(realpath -e "$dev")
@@ -61,14 +77,16 @@ open_volume() {
         return 1
     }
     uuid=$(cryptsetup luksUUID "$dev")
-    [[ -n $uuid ]] || return 1
+    [[ -n $uuid && ( -z $selected_uuid || $selected_uuid == "$uuid" ) ]] || {
+        echo 'USB changed. Select the drive again.' >&2
+        return 1
+    }
     for other in "$work"/*.device; do
         [[ -f $other ]] || continue
         [[ $(cat "$other") != *" $uuid" ]] || return 1
     done
     lsblk -d -o PATH,SIZE,MODEL,SERIAL,UUID "$dev"
     echo "$role: $dev ($uuid)"
-    confirm "$dev"
     [[ $(cryptsetup luksUUID "$dev") == "$uuid" ]]
     mkdir "$path"
     if ! unlock_volume "$dev" "$name" "$uuid"; then

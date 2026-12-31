@@ -26,17 +26,16 @@ vault() {
         if [[ $fresh == yes ]]; then pending_profile=$GNUPGHOME; fi
     else
         (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
-        prompt name 'Key name: ' "${profiles[@]}"
+        choose_one name 'Key' "${profiles[@]}"
         use_profile "$name"
         fp=$(primary)
         echo "$name: $fp"
-        confirm "$fp"
     fi
 }
 
 transfer() {
     local mode out
-    prompt mode 'Export public / daily (secret subkeys!) / ssh / skip: ' public daily ssh skip
+    choose_one mode 'Export (daily includes secret subkeys)' --default-first skip public daily ssh
     [[ $mode != skip ]] || return 0
     open_volume transfer
     out=$(mktemp -d "${work:?}/transfer/export.XXXXXXXX")
@@ -60,13 +59,17 @@ backup() {
 select_backup() {
     local name
     open_volume backup
-    ls -1 "$work/backup"
-    local -a dirs=("$work"/backup/*)
-    prompt name 'Backup directory name: ' "${dirs[@]##*/}"
+    local dir
+    local -a dirs=()
+    for dir in "$work"/backup/*; do
+        [[ -d $dir && ! -L $dir ]] || continue
+        if generation_name "${dir##*/}" || set_name "${dir##*/}"; then dirs+=("${dir##*/}"); fi
+    done
+    choose_one name 'Backup generation' "${dirs[@]}"
     generation=$(choose_generation "$work/backup" "$name")
     name=${generation##*/}
     verify_backup "$generation" "${name%%-*}"
-    confirm "${name%%-*}"
+    echo "Verified primary: ${name%%-*}"
 }
 
 finish_update() {

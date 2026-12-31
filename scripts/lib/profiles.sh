@@ -78,7 +78,6 @@ save_all() (
     local stage name dest
     list_profiles
     (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
-    confirm ALL
     stage=$(mktemp -d "$1/.pending.XXXXXXXX")
     for name in "${profiles[@]}"; do
         use_profile "$name"
@@ -94,13 +93,23 @@ generation_name() {
     [[ $1 =~ ^[0-9A-F]{40,}-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+$ ]]
 }
 
+set_name() {
+    [[ $1 =~ ^all-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+$ ]]
+}
+
 choose_generation() {
     local dir=$1/$2 name
     local -a entries
-    if [[ $2 =~ ^all-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+$ ]]; then
+    if set_name "$2"; then
         [[ -d $dir && ! -L $dir ]] || return 1
-        ls -1 "$dir" >&2
-        read -r -p 'Key name in this backup: ' name
+        local child
+        local -a names=()
+        for child in "$dir"/*; do
+            [[ -d $child && ! -L $child ]] || continue
+            [[ ${child##*/} == legacy ]] || valid_name "${child##*/}" || continue
+            names+=("${child##*/}")
+        done
+        choose_one name 'Key in this backup' "${names[@]}" || return 1
         [[ $name == legacy ]] || valid_name "$name" || return 1
         [[ -d $dir/$name && ! -L $dir/$name ]] || return 1
         entries=("$dir/$name"/*)
@@ -123,7 +132,8 @@ write_transition() (
     printf 'OpenPGP key transition (%s UTC)\nI am replacing primary key %s with primary key %s.\n' \
         "$(date -u +%F)" "$from" "$to" > "$stage/transition.txt"
     cat "$stage/transition.txt"
-    confirm TRANSITION
+    echo "Sign this transition with both keys?"
+    confirm y
     for side in old new; do
         if [[ $side == old ]]; then name=$old; key=$from; else name=$new; key=$to; fi
         use_profile "$name"

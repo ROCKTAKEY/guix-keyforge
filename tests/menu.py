@@ -32,6 +32,8 @@ def exercise(root):
     action = b"Tab for choices): "
     try:
         expect(action)
+        expect(b"DISK LIST", b"lsb\t\n")
+        expect(action)
         expect(b"junk", b"junk")
         expect(action, b"\x03")
         expect(b"New key name", b"cr\t\n")
@@ -93,6 +95,7 @@ start_session() {
     mkdir vault
     trap 'echo SESSION CLOSED' EXIT
 }
+show_disks() { echo "DISK LIST"; }
 open_volume() {
     if [[ $script == list ]]; then unlock_volume fake test uuid; fi
 }

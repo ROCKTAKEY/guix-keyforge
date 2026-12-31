@@ -79,7 +79,7 @@ source scripts/lib/storage.sh
 mkdir "$work/transfer"
 if (write_transition personal recovered "$fp" "$fp" "$work/transfer"); then exit 1; fi
 next=$(primary)
-write_transition personal custom "$fp" "$next" "$work/transfer" <<< TRANSITION
+write_transition personal custom "$fp" "$next" "$work/transfer" <<< y
 files=("$work"/transfer/transition.*/transition.txt)
 statement=${files[0]}
 for side in old new; do

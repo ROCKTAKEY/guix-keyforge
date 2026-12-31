@@ -9,7 +9,7 @@ read_action() {
     local line
     # Read by complete_field inside Readline.
     # shellcheck disable=SC2034
-    local -a candidates=(list create export add renew revoke passphrase backup all verify restore transition quit)
+    local -a candidates=(lsblk list create export add renew revoke passphrase backup all verify restore transition quit)
     read -e -r -t 1800 -p 'Action (30 min timeout, Tab for choices): ' line || return $?
     printf '%s' "$line"
 }
@@ -39,7 +39,7 @@ while :; do
     for role in vault backup transfer; do
         if [[ -f ${work:?}/$role.device ]]; then echo "$role: $(cat "$work/$role.device")"; fi
     done
-    echo 'list   create   export   add   renew   revoke   passphrase'
+    echo 'lsblk   list   create   export   add   renew   revoke   passphrase'
     echo 'backup   all (back up all)   verify   restore   transition   quit'
     rc=0
     action=$(read_action) || rc=$?
@@ -50,6 +50,7 @@ while :; do
     esac
     case $action in
         quit|q) break ;;
+        lsblk) show_disks || echo "Cannot list disks." >&2; continue ;;
         list) args=(list) ;;
         create|export|renew|backup|restore|transition) args=("$action-key.sh") ;;
         all) args=(backup-key.sh --all) ;;
