@@ -24,6 +24,7 @@ def boot(directory, iso, phase):
         "-netdev", "hubport,id=isolated,hubid=0", "-device", "virtio-net-pci,netdev=isolated",
         "-object", f"filter-dump,id=capture,netdev=isolated,file={directory}/{phase}.pcap",
         "-device", "qemu-xhci",
+        "-device", "virtio-rng-pci",
         "-drive", f"file={directory}/internal,format=raw,if=virtio",
         "-drive", f"file={test},format=raw,if=virtio,readonly=on",
     ]
@@ -37,7 +38,7 @@ def boot(directory, iso, phase):
                  "-device", f"usb-storage,drive={name},serial={name}"]
     with subprocess.Popen(args) as vm:
         try:
-            deadline = time.monotonic() + 360
+            deadline = time.monotonic() + 600
             while not monitor.exists() and vm.poll() is None and time.monotonic() < deadline:
                 time.sleep(.2)
             with socket.socket(socket.AF_UNIX) as sock:
