@@ -125,6 +125,7 @@ else
     [[ ${#sets[@]} == 1 ]]
     name=$(basename "${sets[0]}")
     [[ -d /mnt/$name/guix-2030 ]]
+    [[ ! -e /mnt/$name/menu-cancel ]]
     entries=(/mnt/"$name"/personal-2026/*)
     [[ ${#entries[@]} == 1 ]]
     entry=$(basename "${entries[0]}")
@@ -186,7 +187,24 @@ if [[ $phase == original ]]; then
     update renew-key.sh "$sign" 3y
     update add-subkey.sh nistp521 auth 3y
     update revoke-subkey.sh "$enc" 3 REVOKE
-    printf '%s\n' "$vault" "$vault" "$backup" "$backup" ALL | bash backup-key.sh --all
+    # The second operation needs neither a device path nor another unlock.
+    bash menu.sh <<ANSWERS | tee /run/menu-test
+list
+$vault
+$vault
+list
+create
+menu-cancel
+
+all
+$backup
+$backup
+ALL
+quit
+ANSWERS
+    grep -q '^Removed empty profile: menu-cancel$' /run/menu-test
+    [[ $(grep -c '^Using open vault:' /run/menu-test) == 3 ]]
+    grep -q '^Verified set:' /run/menu-test
 fi
 if compgen -G "/dev/mapper/keyforge-*" >/dev/null; then false; fi
 if grep -rFaql -e disposable-keyforge-test -e "BEGIN PGP PRIVATE KEY" -e "BEGIN PGP PUBLIC KEY" /var/log; then false; fi

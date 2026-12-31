@@ -15,6 +15,8 @@ vault() {
         read -r -p 'New key name (1-32 ASCII letters/digits, _ or -, start with letter/digit): ' name
         if [[ ! -e $work/vault/keys/$name ]]; then fresh=yes; fi
         new_profile "$name"
+        # Used by finish_action in storage.sh.
+        # shellcheck disable=SC2034
         if [[ $fresh == yes ]]; then pending_profile=$GNUPGHOME; fi
     else
         (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
@@ -35,7 +37,13 @@ transfer() {
     export_key "$out" "$mode"
     echo "Saved in ${out##*/}"
 }
-start_session
+# A menu action is sourced in a subshell of the session owner.
+if [[ ${BASH_SOURCE[1]} == "$0" ]]; then
+    start_session
+elif [[ ${0##*/} != menu.sh || -z ${work:-} ]] || (( ! BASH_SUBSHELL )); then
+    echo 'Run this script with bash.' >&2
+    return 1
+fi
 
 backup() {
     open_volume backup

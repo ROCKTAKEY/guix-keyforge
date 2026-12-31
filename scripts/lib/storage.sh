@@ -10,7 +10,22 @@ confirm() {
 }
 
 open_volume() {
-    local role=$1 dev=${2:-} uuid name path
+    local role=$1 dev=${2:-} uuid name path record other
+    case $role in vault|backup|transfer) ;; *) return 1 ;; esac
+    if [[ -n $dev && ! -b $dev ]]; then return 1; fi
+    name="keyforge-${work##*.}-$role"
+    path=$work/$role
+    record=$work/$role.device
+    if [[ -f $record ]]; then
+        read -r dev uuid < "$record" || return 1
+        findmnt -rn -M "$path" -S "/dev/mapper/$name" -t ext4 >/dev/null &&
+            [[ $(cryptsetup luksUUID "$dev") == "$uuid" ]] || {
+                echo "Lost $role volume. Quit and check the drive." >&2
+                return 1
+            }
+        echo "Using open $role: $dev ($uuid)"
+        return 0
+    fi
     if [[ -z $dev ]]; then
         lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
         read -r -p "$role USB (whole LUKS disk, e.g. /dev/sdb): " dev
@@ -22,24 +37,26 @@ open_volume() {
         return 1
     }
     uuid=$(cryptsetup luksUUID "$dev")
-    [[ -n $uuid && $uuid != "$first_uuid" ]] || return 1
+    [[ -n $uuid ]] || return 1
+    for other in "$work"/*.device; do
+        [[ -f $other ]] || continue
+        [[ $(cat "$other") != *" $uuid" ]] || return 1
+    done
     lsblk -d -o PATH,SIZE,MODEL,SERIAL,UUID "$dev"
     echo "$role: $dev ($uuid)"
     confirm "$dev"
     [[ $(cryptsetup luksUUID "$dev") == "$uuid" ]]
-    name="keyforge-$$-$role"
-    path=$work/$role
     mkdir "$path"
-    cryptsetup open "$dev" "$name"
-    mappings+=("$name")
+    if ! cryptsetup open "$dev" "$name"; then
+        rmdir "$path"
+        return 1
+    fi
     mount -t ext4 -o nodev,nosuid,noexec "/dev/mapper/$name" "$path"
-    mounts+=("$path")
-    if [[ -z $first_uuid ]]; then first_uuid=$uuid; fi
+    printf '%s %s\n' "$dev" "$uuid" > "$record"
 }
 
-cleanup() {
-    local rc=$? i home path
-    trap - EXIT
+finish_action() {
+    local rc=${1:-$?} home path
     set +e
     for home in "$work"/tmp.*/home "$work/vault/gnupg"; do
         if [[ -d $home && ! -L $home ]]; then gpgconf --homedir "$home" --kill all; fi
@@ -52,14 +69,26 @@ cleanup() {
         done
     fi
     if [[ $rc != 0 && -n ${pending_profile:-} ]]; then finish_profile; fi
-    for ((i=${#mounts[@]}-1; i>=0; i--)); do
-        umount "${mounts[i]}" || rc=1
+    rm -rf -- "$work"/tmp.*
+}
+
+cleanup() {
+    local rc=$? i path role name
+    trap - EXIT
+    set +e
+    finish_action "$rc"
+    for role in transfer backup vault; do
+        path=$work/$role
+        [[ -d $path ]] || continue
+        name="keyforge-${work##*.}-$role"
+        if mountpoint -q "$path"; then umount "$path" || rc=1; fi
+        if [[ -b /dev/mapper/$name ]]; then cryptsetup close "$name" || rc=1; fi
+        rm -f -- "$work/$role.device"
     done
     for ((i=${#mappings[@]}-1; i>=0; i--)); do
         cryptsetup close "${mappings[i]}" || rc=1
     done
     # Never recursively remove a directory that could contain a mounted vault.
-    rm -rf -- "$work"/tmp.*
     for path in "$work"/*; do [[ ! -d $path ]] || rmdir "$path"; done
     rmdir "$work" || echo "Check mounts: $work" >&2
     exit "$rc"
@@ -68,7 +97,7 @@ cleanup() {
 start_session() {
     [[ $EUID == 0 ]] || exit 1
     work=$(mktemp -d /run/keyforge.XXXXXXXX)
-    mounts=() mappings=() first_uuid= pending_profile=
+    mappings=() pending_profile=
     trap cleanup EXIT
     trap 'exit 1' INT TERM HUP
     GPG_TTY=$(tty)

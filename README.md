@@ -133,6 +133,14 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 > **Passphrases**
 > Enter them only at pinentry or cryptsetup prompts. Avoid screen recording and shell tracing. Keep an independent record of LUKS and key passphrases in case you lose a drive.
 
+### Run several operations
+
+Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. The menu stores no passphrases. Fingerprint checks and GnuPG prompts still apply.
+
+**Keep drives connected and type `quit` before leaving.** The menu exits after five minutes waiting at the action prompt. Check for closing errors before unplugging. Standalone scripts still close drives after each operation.
+
+Cancelling creation removes a newly created empty profile directory. Keys or unexpected files are retained on the vault. Use `list` to check the result.
+
 <a id="initialize"></a>
 
 ### Initialize each data USB with LUKS2 and ext4 in the live system

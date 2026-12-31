@@ -51,6 +51,7 @@
                           ("keyforge/scripts/lib/profiles.sh" ,(local-file "scripts/lib/profiles.sh"))
                           ("keyforge/scripts/lib/session.sh" ,(local-file "scripts/lib/session.sh"))
                           ("keyforge/scripts/lib/storage.sh" ,(local-file "scripts/lib/storage.sh"))
+                          ("keyforge/scripts/menu.sh" ,(local-file "scripts/menu.sh"))
                           ("keyforge/scripts/renew-key.sh" ,(local-file "scripts/renew-key.sh"))
                           ("keyforge/scripts/restore-key.sh" ,(local-file "scripts/restore-key.sh"))
                           ("keyforge/scripts/revoke-subkey.sh" ,(local-file "scripts/revoke-subkey.sh"))
