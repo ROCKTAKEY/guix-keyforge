@@ -139,7 +139,17 @@ Key operations use the live system’s `pinentry-tty`. If an older image reporte
 
 Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. The menu stores no passphrases. Fingerprint checks and GnuPG prompts still apply.
 
-**Keep drives connected and type `quit` before leaving.** The menu exits after five minutes waiting at the action prompt. See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
+**Keep drives connected and type `quit` before leaving.** See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
+
+| Task | Input |
+|---|---|
+| Complete a choice | Press Tab to complete commands, existing profile names and algorithms. Multiple matches appear as a list. Try `cr` followed by Tab for `create`. |
+| Recall a choice | Use ↑ and ↓ for menu commands and choices from the current action. History stays in memory. Passphrases and confirmation responses are excluded. |
+| Correct a field | Ctrl+U clears text to the left of the cursor. An invalid preset or algorithm prompts you again immediately. |
+| Cancel | Ctrl+C cancels the current line or action and returns to the menu. Drives stay open. Completed writes are preserved. |
+| End the session | Enter `quit` to close the drives. The 30-minute timeout applies only at the `Action` prompt. It pauses during commands and passphrase entry. |
+
+GnuPG allows 30 minutes for passphrase entry. If the confirmation differs, enter the passphrase again at the prompt. LUKS unlock has no input timeout and prompts again after a wrong passphrase. If primary key generation fails before any key is stored, enter `RETRY` when prompted to reuse the same settings. Check `list` if a partial key remains.
 
 Cancelling creation removes a newly created empty profile directory. Keys or unexpected files are retained on the vault. Use `list` to check the result.
 
@@ -440,7 +450,7 @@ it restores the keys without the original vault and checks both artifacts.
 Run these commands at the repository root. `tests/run.sh` creates disposable
 keys in a temporary directory under `/dev/shm`.
 
-    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh -- bash tests/run.sh
+    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh python -- bash tests/run.sh
     bash tests/image.sh
     iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
     guix shell python qemu dosfstools diffutils coreutils -- python3 tests/vm.py "$iso"

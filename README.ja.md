@@ -138,7 +138,17 @@ lsblk -o PATH,TRAN,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS
 
 `/etc/keyforge/scripts` で `bash menu.sh` を実行します。`list` で保管用 USB を開き、`create` で作成、`backup` で保存、`all` で一括保存します。各 USB は初めて使うときにロックを解除します。パスフレーズは保存しません。鍵の確認と GnuPG のパスフレーズ入力は引き続き必要です。
 
-**作業中は USB を抜かず、離席前に `quit` を入力してください。** メニューでの入力待ちが 5 分続くと終了します。[電源を切る手順](#finish)も確認してください。個別にスクリプトを実行した場合は、毎回 USB をアンマウントして LUKS を閉じます。
+**作業中は USB を抜かず、離席前に `quit` を入力してください。** [電源を切る手順](#finish)も確認してください。個別にスクリプトを実行した場合は、毎回 USB をアンマウントして LUKS を閉じます。
+
+| 操作 | 入力方法 |
+|---|---|
+| 入力補完 | `Tab` キーでコマンドや既存の管理名、暗号方式などを補完します。候補が複数ある場合は一覧が表示されます。例：`cr` → `Tab` → `create` |
+| 履歴を呼び出す | `↑` / `↓` キーでメニューのコマンドや、現在の操作で選んだ項目を呼び出せます。履歴はメモリ内だけに保持し、パスフレーズや確認用の入力は記録しません。 |
+| 入力を訂正する | `Ctrl+U` でカーソルの左側を消します。プリセットや暗号方式を間違えた場合は、その場で選び直せます。 |
+| 操作を中止する | `Ctrl+C` で現在の入力や操作を中止してメニューに戻ります。USB は開いたままです。すでに保存された変更は元に戻りません。 |
+| 終了する | `quit` で USB を閉じます。`Action` で入力を待つ時間は 30 分です。操作中やパスフレーズ入力中にこの制限は適用されません。 |
+
+GnuPG のパスフレーズ入力の制限時間は 30 分です。確認用の入力が一致しなかった場合は、その場で入力し直せます。LUKS のロック解除に入力時間の制限はありません。パスフレーズを間違えた場合は再入力してください。主鍵の生成に失敗し、鍵が残っていない場合は、`RETRY` と入力すると同じ設定で再試行できます。鍵の一部が残った場合は `list` で確認してください。
 
 作成を途中で取り消すと、その操作で新しく作った空の管理ディレクトリを削除します。鍵や不明なファイルがある場合は削除しません。`list` で状態を確認してください。
 
@@ -431,7 +441,7 @@ VM では、最初の起動時に作った署名と暗号文を、復元後の�
 
 リポジトリのルートで実行します。`tests/run.sh` は `/dev/shm` に一時ディレクトリを作り、使い捨ての鍵で検証します。
 
-    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh -- bash tests/run.sh
+    guix shell bash coreutils gnupg gawk sed grep diffutils shellcheck git openssh python -- bash tests/run.sh
     bash tests/image.sh
     iso=$(guix time-machine -C channels.scm -- system image -t iso9660 system.scm)
     guix shell python qemu dosfstools diffutils coreutils -- python3 tests/vm.py "$iso"
