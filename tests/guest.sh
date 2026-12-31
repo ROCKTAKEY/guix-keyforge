@@ -116,7 +116,7 @@ else
     sets=(/mnt/all-*)
     [[ ${#sets[@]} == 1 ]]
     name=$(basename "${sets[0]}")
-    [[ -d /mnt/$name/personal-2030 ]]
+    [[ -d /mnt/$name/guix-2030 ]]
     entries=(/mnt/"$name"/personal-2026/*)
     [[ ${#entries[@]} == 1 ]]
     entry=$(basename "${entries[0]}")
@@ -153,7 +153,7 @@ else
     cryptsetup open "$vault" restored
     mkdir /run/restored
     mount /dev/mapper/restored /run/restored
-    [[ ! -e /run/restored/keys/personal-2030 ]]
+    [[ ! -e /run/restored/keys/guix-2030 ]]
     export GNUPGHOME=/run/restored/keys/recovered/gnupg
     source lib/gpg.sh
     inventory | grep ' e + .* revoked$'
@@ -172,11 +172,11 @@ if [[ $phase == original ]]; then
         udevadm settle
     }
     # Give two different primary keys the same UID before selecting the old one.
-    printf '%s\n' "$vault" "$vault" personal-2030 guix 'Test <vm@example.invalid>' \
-        0 3y "$backup" "$backup" skip | bash create-key.sh
+    printf '%s\n' "$vault" "$vault" guix-2030 guix 'Test <vm@example.invalid>' \
+        '' '' "$backup" "$backup" skip | bash create-key.sh
     udevadm settle
     update renew-key.sh "$sign" 3y
-    update add-subkey.sh hybrid encr 3y
+    update add-subkey.sh nistp521 auth 3y
     update revoke-subkey.sh "$enc" 3 REVOKE
     printf '%s\n' "$vault" "$vault" "$backup" "$backup" ALL | bash backup-key.sh --all
 fi

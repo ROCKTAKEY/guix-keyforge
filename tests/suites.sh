@@ -10,7 +10,8 @@ finish() {
 }
 trap finish EXIT
 export XDG_CACHE_HOME=$work/cache GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-gpg() { command gpg --batch --pinentry-mode loopback --passphrase '' "$@"; }
+credentials=(--passphrase '')
+gpg() { command gpg --batch --pinentry-mode loopback "${credentials[@]}" "$@"; }
 source scripts/lib/gpg.sh
 source scripts/lib/profiles.sh
 mkdir "$work"/{vault,backup,out}
@@ -48,6 +49,7 @@ fp=$(primary)
 curves() { gpg --with-colons -K | gawk -F: '/^sec:|^ssb:/{print $17}' | paste -sd,; }
 [[ $(curves) == nistp521,nistp521,nistp521,ky1024_nistp521 ]]
 if add_subkey "$fp" encr 1y nistp521; then exit 1; fi
+if add_subkey "$fp" encr 1y hybrid; then exit 1; fi
 save_backup "$work/backup"
 export_key "$work/out" daily
 export_key "$work/out" ssh
@@ -89,3 +91,19 @@ for side in old new; do
         if gpg --verify "${statement%/*}/new.sig" "$statement"; then exit 1; fi
     fi
 done
+
+# The retired hybrid key must still be exportable with passphrase protection.
+new_profile retired
+head -c 30 /dev/urandom | base64 > "$work/test-pass"
+credentials=(--passphrase-file "$work/test-pass")
+create_key "$uid" 2y 1y personal
+fp=$(primary)
+enc=$(inventory | gawk '$2=="e"{print $1}')
+gpg --require-pqc-encryption --trust-model always -r "$fp" -o "$work/history" -e "$work/plain"
+revoke "$fp" "$enc" 3
+if add_subkey "$fp" encr 1y hybrid; then exit 1; fi
+gpg --export-secret-subkeys "$fp" >/dev/null
+save_backup "$work/backup"
+new_profile archive
+restore_backup "$generation"
+gpg -d "$work/history" | cmp - "$work/plain"

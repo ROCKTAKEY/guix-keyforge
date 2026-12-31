@@ -358,6 +358,8 @@ Run `bash renew-key.sh`. Enter one primary fingerprint or a space-separated list
 
 ![Test the replacement before retiring the old subkey. Revoke compromised subkeys immediately.](diagrams/rotation.svg)
 
+> **Hybrid encryption rotation** — The pinned version fails to export secret keys with two hybrid encryption subkeys. The scripts refuse a second one even after expiry or revocation. [Replace the primary](#primary) and retain the old key for decryption.
+
 1. Run `bash add-subkey.sh` and choose an algorithm and a purpose. Use `sign` for signing, `auth` for authentication or `encr` for encryption.
 2. Distribute the replacement and test it on your everyday computer.
 3. Run `bash revoke-subkey.sh`, select the old subkey and choose a reason. Recheck the target before typing `REVOKE`. Keep retired secret subkeys for decryption.

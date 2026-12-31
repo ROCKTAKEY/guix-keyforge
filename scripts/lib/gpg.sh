@@ -40,9 +40,10 @@ add_subkey() {
     algo=$(algorithm "${4:-curve25519}" "$2") || return 1
     if [[ $2 == encr ]]; then
         kind=$(encryption_kind "$1") || return 1
-        if [[ $kind == hybrid && $algo != ky1024_nistp521 ||
+        # GnuPG 2.5.21 cannot export two ML-KEM-1024 secret subkeys.
+        if [[ $kind == hybrid ||
               $kind == classic && $algo == ky1024_nistp521 ]]; then
-            echo "Use a separate primary for a different encryption mode." >&2
+            echo "Hybrid encryption requires a separate primary per generation." >&2
             return 1
         fi
     fi
