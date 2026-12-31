@@ -137,13 +137,13 @@ Key operations use the live system’s `pinentry-tty`. If an older image reporte
 
 ### Run several operations
 
-Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. Use `lsblk` to check connected drives. Choose each drive by number, or press Enter for the only candidate. The menu reuses the open drive until you quit.
+Run `bash menu.sh` in `/etc/keyforge/scripts`. Use `list` to open the vault, `create` to create a key, `backup` to save one profile or `all` to save all profiles. Each USB is unlocked on first use. Use `lsblk` to check connected drives. Choose each drive by number, or press Enter for the only candidate. The menu reuses each open drive until you eject it or quit.
 
 Open the vault first. When you select a backup drive in the same menu, Keyforge tries the vault’s LUKS passphrase once. If the passphrases differ or the cache has expired, enter the backup passphrase at the prompt. A separate agent holds the vault passphrase in memory for up to 30 minutes and discards it after the attempt or when you quit. Transfer drives, initialization and standalone scripts do not use this cache. Existing USB passphrases are unchanged.
 
 For each vault profile, `gpg-agent` can reuse a passphrase for up to 30 minutes from when it was cached. Repeated use does not extend that limit. The scripts never save passphrases to disk. Expect separate prompts for different keys, secret key exports and independent restore checks. The menu stops vault agents when you quit or the action prompt times out. Changing a passphrase clears the affected agent before backup.
 
-**Keep drives connected and type `quit` before leaving.** See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
+**Use `eject` before unplugging a drive and `quit` before leaving.** See [how to shut down safely](#finish). Standalone scripts still close drives after each operation.
 
 | Task | Input |
 |---|---|
@@ -163,26 +163,37 @@ Cancelling creation removes a newly created empty profile directory. Keys or une
 
 ### Initialize each data USB with LUKS2 and ext4 in the live system
 
-> **This destroys data on the selected drive.** Connect **only the boot USB and the one drive to initialize**. Skip initialization when using an existing vault.
+> **Initialization destroys the selected drive’s contents.** Never initialize an existing vault or backup. Other drives can stay open. If they look alike, eject and disconnect unrelated data drives first.
 
-In the live system, prepare one separate drive per role. Use an unmounted, writable USB disk with no detected signatures or partitions, or a FAT/exFAT filesystem on the whole disk or a single first MBR partition. Existing LUKS, ISO, GPT and multi-partition drives are rejected.
+1. Choose `init` in the menu or run `bash initialize-storage.sh` in `/etc/keyforge/scripts`.
+2. Choose `vault`, `backup` or `transfer`. Match the size, model and serial, then select the drive by number. Device names can change on reconnection.
+3. Type the displayed confirmation, for example `ERASE transfer /dev/sdX` for a transfer drive at that path. Press Enter on an empty line to cancel.
+4. Enter the LUKS passphrase twice. A mismatch repeats only the pair of prompts. Unlock once more to create ext4. Check for `Ready:` and `closed` and record the UUID. If interrupted after LUKS creation, inspect with `lsblk` before proceeding.
 
-```sh
-cd /etc/keyforge/scripts
-bash initialize-storage.sh
-```
+Use an unmounted writable USB with no signatures or partitions, or FAT/exFAT on the whole disk or its only MBR partition (partition 1). Two-partition MBR diagnostic sticks qualify only if the first partition has no signature or FAT and the second has FAT. Existing LUKS, ISO and GPT drives are excluded. Replace media with recurring I/O errors.
 
-| Purpose | Input | Final erase confirmation |
-| --- | --- | --- |
-| Key storage | `vault` | `ERASE vault` |
-| Independent backup | `backup` | `ERASE backup` |
-| Transfer to your PC | `transfer` | `ERASE transfer` |
+### Working with three USB ports
 
-1. Select the role and enter the whole disk path from the list. Match the size, model and serial number. Retype the path, then the confirmation phrase above.
-2. Follow cryptsetup’s prompts to confirm erasure and set the LUKS passphrase. Enter it again to unlock the volume for ext4 creation.
-3. Look for `Ready:` and `closed`. Record the role and UUID, remove the drive and repeat for the next one.
+Keep the boot USB and vault connected. Use the third port as follows.
 
-If interrupted, inspect the drive with `lsblk`. If LUKS was already created, check the contents before attempting any further formatting.
+1. Run `all` to back up all profiles. If prompted for an export while the backup is connected, choose `skip`.
+2. Choose `eject` → `backup`. **Wait for `Safe to unplug`** before removing it. On `DO NOT UNPLUG`, close open files and retry. The vault and its GPG cache stay open.
+3. Connect the transfer drive and use `init` → `transfer` only on first use. Choose `send` → `daily` to write public keys and secret subkeys under `export.*/<profile>/`. Use `export` for one profile.
+4. Choose `eject` → `transfer`. Import each profile separately on your everyday PC. Remove unnecessary secret copies after checking the import.
+
+Use a separate LUKS passphrase for the transfer drive because you enter it on the everyday PC. One option is 6–8 words sampled independently at random from a 7,776-word list.
+
+### Inspect keys and backups
+
+| Action | What to expect |
+| --- | --- |
+| `list` | `sec` identifies a secret primary, `ssb` a secret subkey and `sec#` a missing primary secret. Public listings use `pub` and `sub`. Protection is shown as `protected`, `unprotected` or `unknown`. |
+| `subpass` | Choose a profile, then one subkey or `all`. Confirm with `CHANGE`. Enter a new passphrase for each. Leaving it empty and accepting the warning lets anyone with that secret subkey use it. The primary stays unchanged. Cancellation preserves completed changes. Check `list`, back up again and refresh everyday copies. |
+| `backups` | Published generations passed a restore check at creation. Names include UTC time. Unfinished `.pending.*` entries show last modification time. Use `verify` to check recoverability now. |
+| `discard` | Delete one unfinished backup with `DELETE pending`. Verify another copy first. A pending directory could contain your only secret key. |
+| `profiles` | `remove` deletes an empty profile or moves a populated one to `retired/` on the vault. Bulk backups and exports exclude retired profiles. Use `recover` to return one without overwriting an existing name. |
+
+Compare fingerprints to identify keys. A keygrip identifies a key to the agent and derives from public key data. Neither identifier is a passphrase.
 
 <a id="create"></a>
 
