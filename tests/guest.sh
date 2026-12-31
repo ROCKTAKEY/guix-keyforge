@@ -94,6 +94,14 @@ if [[ $phase == original ]]; then
     if bash create-key.sh <<< "$vault"$'\n'CANCEL; then false; fi
     format_usb backup "$backup"
     format_usb transfer "$transfer"
+    # Abort at the preset prompt, then use the exact same name.
+    if printf "%s\n" "$vault" "$vault" personal-2026 "" | bash create-key.sh; then false; fi
+    cryptsetup open "$vault" checkcancel
+    mount /dev/mapper/checkcancel /mnt
+    [[ ! -e /mnt/keys/personal-2026 ]]
+    umount /mnt
+    cryptsetup close checkcancel
+    udevadm settle
     bash create-key.sh <<ANSWERS
 $vault
 $vault

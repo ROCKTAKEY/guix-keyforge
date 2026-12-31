@@ -8,12 +8,14 @@ source "$base/lib/profiles.sh"
 declare -a profiles
 
 vault() {
-    local name
+    local name fresh=no
     open_volume vault
     list_profiles
     if [[ ${1:-} == new ]]; then
         read -r -p 'New key name (1-32 ASCII letters/digits, _ or -, start with letter/digit): ' name
+        if [[ ! -e $work/vault/keys/$name ]]; then fresh=yes; fi
         new_profile "$name"
+        if [[ $fresh == yes ]]; then pending_profile=$GNUPGHOME; fi
     else
         (( ${#profiles[@]} )) || { echo "No keys in vault." >&2; exit 1; }
         read -r -p 'Key name: ' name

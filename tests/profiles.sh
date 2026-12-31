@@ -115,3 +115,21 @@ save_backup "$work/backup"
 new_profile restored
 restore_backup "$generation"
 [[ $(primary) == "$previous" ]]
+
+# Only a profile reserved by this operation may be pruned on exit.
+new_profile interrupted
+pending_profile=$GNUPGHOME
+mkdir "$GNUPGHOME/private-keys-v1.d"
+gpg --list-secret-keys
+finish_profile
+[[ ! -e $work/vault/keys/interrupted ]]
+use_profile restored
+pending_profile=$GNUPGHOME
+finish_profile
+[[ $(primary) == "$previous" ]]
+new_profile partial
+pending_profile=$GNUPGHOME
+mkdir "$GNUPGHOME/private-keys-v1.d"
+touch "$GNUPGHOME/private-keys-v1.d/partial.key"
+finish_profile
+[[ -f $GNUPGHOME/private-keys-v1.d/partial.key ]]

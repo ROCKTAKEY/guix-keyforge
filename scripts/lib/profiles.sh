@@ -136,3 +136,23 @@ write_transition() (
     cp "$stage"/* "$out/"
     echo "Verified both signatures. Saved in ${out##*/}"
 )
+
+# A failed backup or partially completed generation can leave the only
+# copy of a key here. Remove only a provably empty, newly reserved home.
+finish_profile() {
+    local home=${pending_profile:-} dir name
+    [[ -n $home ]] || return 0
+    pending_profile=
+    dir=${home%/gnupg}
+    name=${dir##*/}
+    valid_name "$name" && [[ $home == "${work:?}/vault/keys/$name/gnupg" &&
+        ! -L $work/vault/keys && ! -L $dir && ! -L $home ]] || return 1
+    rmdir "$home/private-keys-v1.d" "$home/openpgp-revocs.d" 2>/dev/null || :
+    if unused_profile "$dir"; then
+        rm -f -- "$home/pubring.kbx" "$home/trustdb.gpg" || return 1
+        rmdir -- "$home" "$dir" || return 1
+        echo "Removed empty profile: $name"
+    else
+        echo "Kept vault profile $name. Check the keys and backup before retrying." >&2
+    fi
+}

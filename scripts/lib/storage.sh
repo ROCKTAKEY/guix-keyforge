@@ -51,6 +51,7 @@ cleanup() {
             fi
         done
     fi
+    if [[ $rc != 0 && -n ${pending_profile:-} ]]; then finish_profile; fi
     for ((i=${#mounts[@]}-1; i>=0; i--)); do
         umount "${mounts[i]}" || rc=1
     done
@@ -67,7 +68,7 @@ cleanup() {
 start_session() {
     [[ $EUID == 0 ]] || exit 1
     work=$(mktemp -d /run/keyforge.XXXXXXXX)
-    mounts=() mappings=() first_uuid=
+    mounts=() mappings=() first_uuid= pending_profile=
     trap cleanup EXIT
     trap 'exit 1' INT TERM HUP
     GPG_TTY=$(tty)
